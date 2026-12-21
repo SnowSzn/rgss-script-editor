@@ -405,12 +405,6 @@
             "description": "%configuration.gameplay.runGameBehavior.description%",
             "order": 55
           },
-          "rgssScriptEditor.gameplay.automaticArgumentsDetection": {
-            "type": "boolean",
-            "default": true,
-            "description": "%configuration.gameplay.automaticArgumentsDetection.description%",
-            "order": 60
-          },
           "rgssScriptEditor.gameplay.editorTestMode": {
             "type": "boolean",
             "default": true,

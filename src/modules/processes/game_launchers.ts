@@ -8,7 +8,10 @@ import {
   LaunchMode,
   RunGameBehavior,
 } from '../utils/configuration';
+import { parseCommandTokens } from '../utils/commandutils';
 import { logger } from '../utils/logger';
+
+export { parseCommandTokens };
 
 /**
  * Resolved executable specification to launch the game.
@@ -76,61 +79,18 @@ export interface GameLauncher {
 }
 
 /**
- * Splits a command-line string into tokens respecting single and double quotes.
- * @param input Raw command string.
- * @returns Token array.
- */
-export function parseCommandTokens(input: string): string[] {
-  const tokens: string[] = [];
-  let current = '';
-  let quote: '"' | "'" | null = null;
-
-  for (let i = 0; i < input.length; i++) {
-    const ch = input[i];
-
-    if (quote) {
-      if (ch === quote) {
-        quote = null;
-      } else if (ch === '\\' && quote === '"' && i + 1 < input.length) {
-        current += input[++i];
-      } else {
-        current += ch;
-      }
-      continue;
-    }
-
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (/\s/.test(ch)) {
-      if (current.length > 0) {
-        tokens.push(current);
-        current = '';
-      }
-    } else if (ch === '\\' && i + 1 < input.length) {
-      current += input[++i];
-    } else {
-      current += ch;
-    }
-  }
-
-  if (current.length > 0) {
-    tokens.push(current);
-  }
-
-  return tokens;
-}
-
-/**
  * Parses a Wine command string into optional leading environment variables,
  * the Wine executable, and any extra Wine arguments.
  * @param wineCommand Raw `useWine` setting string.
  * @returns Parsed env, executable, and args, or undefined if empty.
  */
-export function parseWineCommand(wineCommand: string): {
-  env: Record<string, string>;
-  executable: string;
-  args: string[];
-} | undefined {
+export function parseWineCommand(wineCommand: string):
+  | {
+      env: Record<string, string>;
+      executable: string;
+      args: string[];
+    }
+  | undefined {
   const tokens = parseCommandTokens(wineCommand.trim());
   if (tokens.length === 0) {
     return undefined;
@@ -138,7 +98,10 @@ export function parseWineCommand(wineCommand: string): {
 
   const env: Record<string, string> = {};
   let index = 0;
-  while (index < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[index])) {
+  while (
+    index < tokens.length &&
+    /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[index])
+  ) {
     const eqPos = tokens[index].indexOf('=');
     const key = tokens[index].slice(0, eqPos);
     const value = tokens[index].slice(eqPos + 1);

@@ -1,6 +1,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import * as vscode from 'vscode';
+import { parseCommandTokens } from './commandutils';
 
 /**
  * Project folder information.
@@ -373,7 +374,9 @@ export class Configuration {
    * @returns Launch mode.
    */
   configLaunchMode(): string {
-    return this._getVSCodeConfig<string>('gameplay.launchMode') ?? LaunchMode.DIRECT;
+    return (
+      this._getVSCodeConfig<string>('gameplay.launchMode') ?? LaunchMode.DIRECT
+    );
   }
 
   /**
@@ -406,41 +409,27 @@ export class Configuration {
   }
 
   /**
-   * Gets the game executable automatic arguments detection mode.
-   *
-   * When this mode is enabled custom arguments are ignored.
-   * @returns Auto. Argument detection
-   */
-  configExeArgsDetection(): boolean {
-    return this._getVSCodeConfig<boolean>(
-      'gameplay.automaticArgumentsDetection'
-    )!;
-  }
-
-  /**
    * Gets whether the test mode is enabled or not.
    * @returns Test mode enable status.
    */
   configExeTestMode(): boolean {
-    return this._getVSCodeConfig<boolean>('gameplay.editorTestMode')!;
+    return this._getVSCodeConfig<boolean>('gameplay.editorTestMode') ?? true;
   }
 
   /**
-   * Gets whether the RPG Maker native console is enabled or not
-   * @returns Native console enable status
+   * Gets whether the RPG Maker native console is enabled or not.
+   * @returns Native console enable status.
    */
   configExeConsole(): boolean {
-    return this._getVSCodeConfig<boolean>('gameplay.nativeConsole')!;
+    return this._getVSCodeConfig<boolean>('gameplay.nativeConsole') ?? true;
   }
 
   /**
-   * Gets custom arguments to launch the game executable
-   *
-   * This must be used only when auto. arguments detection mode is turned off
-   * @returns Custom arguments string
+   * Gets additional custom arguments to pass to the game executable.
+   * @returns Custom arguments string.
    */
   configExeCustomArgs(): string {
-    return this._getVSCodeConfig<string>('gameplay.customArguments')!;
+    return this._getVSCodeConfig<string>('gameplay.customArguments') ?? '';
   }
 
   /**
@@ -729,64 +718,51 @@ export class Configuration {
   }
 
   /**
-   * Determines the appropiate game executable arguments.
+   * Determines the game executable arguments by combining enabled built-in flags
+   * (`editorTestMode`, `nativeConsole`) for the detected RGSS version with any
+   * user-defined `customArguments`, avoiding duplicate flags.
    *
-   * If automatic argument detection is enabled it will ignore custom arguments.
-   *
-   * If the arguments cannot be determined it returns ``undefined``.
+   * Returns `undefined` if no valid RGSS version has been detected.
    * @returns List of game arguments.
    */
   determineGameArgs(): string[] | undefined {
-    let args: string[] = [];
-    // Auto. arguments detection enabled
-    if (this.configExeArgsDetection()) {
-      switch (this._rgssVersion) {
-        case RGSSVersion.RGSS1: {
-          // Test argument
-          if (this.configExeTestMode() && !!RGSSGameArgsTest.RGSS1) {
-            args.push(RGSSGameArgsTest.RGSS1);
-          }
-          // Console argument
-          if (this.configExeConsole() && !!RGSSGameArgsConsole.RGSS1) {
-            args.push(RGSSGameArgsConsole.RGSS1);
-          }
-          return args;
-        }
-        case RGSSVersion.RGSS2: {
-          // Test argument
-          if (this.configExeTestMode() && !!RGSSGameArgsTest.RGSS2) {
-            args.push(RGSSGameArgsTest.RGSS2);
-          }
-          // Console argument
-          if (this.configExeConsole() && !!RGSSGameArgsConsole.RGSS2) {
-            args.push(RGSSGameArgsConsole.RGSS2);
-          }
-          return args;
-        }
-        case RGSSVersion.RGSS3: {
-          // Test argument
-          if (this.configExeTestMode() && !!RGSSGameArgsTest.RGSS3) {
-            args.push(RGSSGameArgsTest.RGSS3);
-          }
-          // Console argument
-          if (this.configExeConsole() && !!RGSSGameArgsConsole.RGSS3) {
-            args.push(RGSSGameArgsConsole.RGSS3);
-          }
-          return args;
-        }
-        default: {
-          return undefined;
-        }
-      }
-    } else {
-      // Custom arguments
-      this.configExeCustomArgs()
-        ?.split(' ')
-        .forEach((arg) => {
-          args.push(arg);
-        });
-      return args;
+    let testArg = '';
+    let consoleArg = '';
+
+    switch (this._rgssVersion) {
+      case RGSSVersion.RGSS1:
+        testArg = RGSSGameArgsTest.RGSS1;
+        consoleArg = RGSSGameArgsConsole.RGSS1;
+        break;
+      case RGSSVersion.RGSS2:
+        testArg = RGSSGameArgsTest.RGSS2;
+        consoleArg = RGSSGameArgsConsole.RGSS2;
+        break;
+      case RGSSVersion.RGSS3:
+        testArg = RGSSGameArgsTest.RGSS3;
+        consoleArg = RGSSGameArgsConsole.RGSS3;
+        break;
+      default:
+        return undefined;
     }
+
+    const customArgs = parseCommandTokens(this.configExeCustomArgs());
+    const hasArg = (flag: string): boolean =>
+      customArgs.some((arg) => arg.toLowerCase() === flag.toLowerCase());
+
+    const builtInArgs: string[] = [];
+    if (this.configExeTestMode() && testArg.length > 0 && !hasArg(testArg)) {
+      builtInArgs.push(testArg);
+    }
+    if (
+      this.configExeConsole() &&
+      consoleArg.length > 0 &&
+      !hasArg(consoleArg)
+    ) {
+      builtInArgs.push(consoleArg);
+    }
+
+    return [...builtInArgs, ...customArgs];
   }
 
   /**
