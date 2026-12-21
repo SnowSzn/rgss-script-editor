@@ -807,11 +807,11 @@ export async function sectionCreate(section?: EditorSectionBase) {
       return;
     }
 
-    // Create new section
+    // Create new section (inherits parent folder load state)
     let info = extensionScripts.determineSectionInfo(type, name, target);
     if (info) {
       logger.logInfo(`Creating section: "${info.uri.fsPath}"`);
-      extensionScripts.sectionCreate(info, { checkboxState: true });
+      extensionScripts.sectionCreate(info);
       await refresh();
     }
   } catch (error) {
@@ -1353,18 +1353,13 @@ async function watcherScriptOnDidCreate(uri: vscode.Uri) {
       return;
     }
 
-    // Create new section
+    // Create new section (inherits parent folder load state)
     logger.logInfo(`(Watcher) Creating section: "${uri.fsPath}"`);
-    extensionScripts.sectionCreate(
-      {
-        parent: extensionScripts.root,
-        type: type,
-        uri: uri,
-      },
-      {
-        checkboxState: true,
-      }
-    );
+    extensionScripts.sectionCreate({
+      parent: extensionScripts.root,
+      type: type,
+      uri: uri,
+    });
     await refresh();
   } catch (error) {
     logger.logErrorUnknown(error);
