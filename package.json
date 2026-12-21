@@ -618,25 +618,31 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "pretest": "yarn run compile && yarn run lint",
-    "lint": "eslint src --ext ts",
+    "lint": "eslint src",
     "test": "node ./out/test/runTest.js",
     "generate-package": "vsce package --out ./dist",
     "l10n-gen": "npx @vscode/l10n-dev export --outDir ./l10n ./src"
   },
   "dependencies": {
-    "@hyrious/marshal": "^0.3.2"
+    "@hyrious/marshal": "^0.3.5"
   },
   "devDependencies": {
-    "@types/mocha": "^10.0.3",
-    "@types/node": "^22.15.18",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.6.12",
     "@types/vscode": "^1.84.0",
-    "@typescript-eslint/eslint-plugin": "^8.32.1",
-    "@typescript-eslint/parser": "^8.32.1",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
     "@vscode/l10n-dev": "^0.0.35",
-    "@vscode/test-electron": "^2.3.6",
-    "eslint": "^9.26.0",
-    "glob": "^11.0.2",
-    "mocha": "^11.2.2",
-    "typescript": "^5.2.2"
+    "@vscode/test-electron": "^4.0.0",
+    "eslint": "^10.17.0",
+    "glob": "^15.0.9",
+    "mocha": "^12.0.3",
+    "typescript": "^6.0.3"
+  },
+  "resolutions": {
+    "glob": "^15.0.9",
+    "minimatch": "^11.0.20",
+    "node-html-parser": "^9.0.22",
+    "css-what": "^8.1.0"
   }
 }
