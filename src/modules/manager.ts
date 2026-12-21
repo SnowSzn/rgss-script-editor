@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as context from './context/vscode_context';
+import * as workspaceState from './context/workspace_state';
 import * as strings from './utils/strings';
 import { FileSystemWatcher } from './utils/filewatcher';
 import { Configuration } from './utils/configuration';
@@ -37,6 +38,14 @@ type RefreshOptions = {
    */
   noLoadOrderRefresh?: boolean;
 };
+
+/**
+ * Initializes manager resources that depend on the VS Code extension context.
+ * @param extensionContext Extension activation context.
+ */
+export function init(extensionContext: vscode.ExtensionContext) {
+  workspaceState.init(extensionContext);
+}
 
 /**
  * Extension extensionConfig.
@@ -152,8 +161,9 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
     // Update gameplay controller
     await extensionGameplay.update(extensionConfig);
 
-    // Update scripts controller
+    // Update scripts controller and restore persisted collapsed folders
     await extensionScripts.update(extensionConfig);
+    restoreCollapsedFolders();
 
     // Update scripts filewatcher
     await extensionScriptsWatcher.update(
@@ -1073,6 +1083,29 @@ export async function sectionToggleLoad(
 }
 
 /**
+ * Reloads the scripts tree from disk (re-reading load_order.txt and scanning for
+ * added/removed files) while preserving collapsed folder state.
+ */
+export async function refreshTree() {
+  try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
+    logger.logInfo('Refreshing scripts tree from disk...');
+    const collapsed = extensionScripts.getCollapsedFolders();
+    extensionScripts.reload();
+    extensionScripts.applyCollapsedFolders(collapsed);
+    await saveCollapsedFolders();
+    await refresh({ noLoadOrderRefresh: true });
+    logger.logInfo('Scripts tree refreshed successfully.');
+  } catch (error) {
+    logger.logErrorUnknown(error);
+    showBasicErrorMessage();
+  }
+}
+
+/**
  * Toggles the collapsible status of the given editor section
  *
  * It is assumed that the given editor section is collapsible.
@@ -1090,8 +1123,9 @@ export async function sectionToggleCollapse(section?: EditorSectionBase) {
       ? EditorSectionBase.Collapsible.Expanded
       : EditorSectionBase.Collapsible.Collapsed;
 
-    // Alternates the collapse state
+    // Alternates the collapse state and persists it in workspace state
     extensionScripts.sectionAlternateCollapse(section, collapsibleState);
+    await saveCollapsedFolders();
 
     logger.logInfo(
       `Section: "${section}" collapsible state set to: ${collapsibleState}`
@@ -1419,6 +1453,9 @@ async function refresh(options?: RefreshOptions) {
     // Refreshes item/root based on the given argument
     extensionUI.refresh(item, !options?.treeItem);
 
+    // Keep persisted collapsed folders in sync after structural tree changes
+    await saveCollapsedFolders();
+
     // Checks if the load order file should be refreshed
     if (options?.noLoadOrderRefresh) {
       return;
@@ -1442,6 +1479,32 @@ async function refresh(options?: RefreshOptions) {
   } catch (error) {
     logger.logErrorUnknown(error);
   }
+}
+
+/**
+ * Persists the currently collapsed folders of the active project in `workspaceState`.
+ */
+async function saveCollapsedFolders(): Promise<void> {
+  const projectPath = extensionConfig.projectFolderPath?.fsPath;
+  if (!projectPath) {
+    return;
+  }
+  await workspaceState.setCollapsedFolders(
+    projectPath,
+    extensionScripts.getCollapsedFolders()
+  );
+}
+
+/**
+ * Restores persisted collapsed folders of the active project from `workspaceState`.
+ */
+function restoreCollapsedFolders(): void {
+  const projectPath = extensionConfig.projectFolderPath?.fsPath;
+  if (!projectPath) {
+    return;
+  }
+  const collapsed = workspaceState.getCollapsedFolders(projectPath);
+  extensionScripts.applyCollapsedFolders(collapsed);
 }
 
 /**

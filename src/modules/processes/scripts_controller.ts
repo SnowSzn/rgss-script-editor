@@ -1302,6 +1302,55 @@ export class ScriptsController {
   }
 
   /**
+   * Reloads the script tree from disk by re-reading `load_order.txt`, scanning
+   * for newly added or removed files, and rewriting `load_order.txt`.
+   */
+  reload() {
+    this._restart();
+  }
+
+  /**
+   * Returns the normalized relative paths of all currently collapsed folders.
+   * @returns Array of normalized relative folder paths.
+   */
+  getCollapsedFolders(): string[] {
+    const collapsed: string[] = [];
+    for (const section of this._root.nestedChildren()) {
+      if (section.isType(EditorSectionType.Folder) && section.isCollapsed()) {
+        const relativePath = fileutils.normalize(
+          this._root.relative(section.resourceUri),
+          'linux'
+        );
+        collapsed.push(relativePath);
+      }
+    }
+    return collapsed;
+  }
+
+  /**
+   * Applies collapsed state to folders whose normalized relative paths match the given list.
+   * @param relativePaths Array of normalized relative folder paths to collapse.
+   */
+  applyCollapsedFolders(relativePaths: readonly string[]) {
+    if (relativePaths.length === 0) {
+      return;
+    }
+
+    const collapsedSet = new Set(relativePaths);
+    for (const section of this._root.nestedChildren()) {
+      if (section.isType(EditorSectionType.Folder)) {
+        const relativePath = fileutils.normalize(
+          this._root.relative(section.resourceUri),
+          'linux'
+        );
+        if (collapsedSet.has(relativePath)) {
+          section.setCollapsibleState(EditorSectionBase.Collapsible.Collapsed);
+        }
+      }
+    }
+  }
+
+  /**
    * Asynchronously checks if the current RPG Maker project has extracted all scripts from the bundle file previously.
    *
    * **The promise is resolved when the extraction is done with a code number.**

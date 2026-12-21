@@ -13,6 +13,7 @@
 	"command.processGameException.title": "Ver última excepción del juego",
 	"command.chooseEditorMode.title": "Elegir modo de editor",
 	"command.openLoadOrder.title": "Abrir fichero de orden de carga",
+	"command.refreshTree.title": "Refrescar árbol de scripts",
 	"command.sectionCreate.title": "Crear sección...",
 	"command.sectionDelete.title": "Eliminar sección/es...",
 	"command.sectionRename.title": "Renombrar sección...",

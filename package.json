@@ -128,6 +128,12 @@
         "icon": "$(tasklist)"
       },
       {
+        "command": "rgss-script-editor.refreshTree",
+        "title": "%command.refreshTree.title%",
+        "category": "RGSS Script Editor",
+        "icon": "$(refresh)"
+      },
+      {
         "command": "rgss-script-editor.sectionCreate",
         "title": "%command.sectionCreate.title%",
         "category": "RGSS Script Editor",
@@ -557,6 +563,11 @@
         {
           "command": "rgss-script-editor.openLoadOrder",
           "when": "view == rgss-script-editor.editorView",
+          "group": "navigation"
+        },
+        {
+          "command": "rgss-script-editor.refreshTree",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "navigation"
         },
         {

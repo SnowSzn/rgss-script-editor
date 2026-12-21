@@ -11,6 +11,9 @@ import * as strings from './modules/utils/strings';
  * @param context Extension context
  */
 export function activate(context: vscode.ExtensionContext) {
+  // Initialize manager with extension context (workspaceState, etc.)
+  manager.init(context);
+
   // **********************************************************
   // Basic configuration
   // **********************************************************
@@ -167,6 +170,13 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand('rgss-script-editor.openLoadOrder', () => {
       manager.openLoadOrderFile();
+    })
+  );
+
+  // Refresh script tree from disk.
+  context.subscriptions.push(
+    vscode.commands.registerCommand('rgss-script-editor.refreshTree', () => {
+      manager.refreshTree();
     })
   );
 
