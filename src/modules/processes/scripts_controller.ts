@@ -2666,10 +2666,7 @@ module ScriptLoader
   "script so the game will stop after closing this message instantly.\\n\\n" \\
   "Check the load order to make sure scripts in there exist!"
 
-  # Standard null output on Unix-like systems.
-  NULL_OUTPUT_UNIX = "/dev/null"
-
-  # Standard null output on Windows system.
+  # Standard null output on Windows systems.
   NULL_OUTPUT_WIN = "NUL"
 
   #
@@ -2989,32 +2986,21 @@ module ScriptLoader
   # when running a game made in RPG Maker VX Ace (RGSS3) based on my tests.
   #
   # The only solution that I have found is to force reopening
-  # the IO object to the windows console output
+  # the IO object to the Windows console output (works on Windows and Wine).
   #
-  # I have not found a way to detect whether the game has allocated
-  # a console or not (without Win32API), so reopening is always executed.
+  # MKXP/MKXP-Z handles standard file descriptors natively, so it is skipped.
   #
   # In case reopening fails, it is redirected to the null output
   # so it avoids crashes when using $stdout or $stderr.
   #
   def self.ensure_file_descriptor_validness
-    return unless rgss3?
+    return unless rgss3? && !mkxp?
     begin
-      if windows?
-        $stdout.reopen("CONOUT$")
-        $stderr.reopen("CONOUT$")
-      else
-        $stdout.reopen("/dev/stdout")
-        $stderr.reopen("/dev/stderr")
-      end
+      $stdout.reopen("CONOUT$")
+      $stderr.reopen("CONOUT$")
     rescue
-      if windows?
-        $stdout.reopen(NULL_OUTPUT_WIN, 'a')
-        $stderr.reopen(NULL_OUTPUT_WIN, 'a')
-      else
-        $stdout.reopen(NULL_OUTPUT_UNIX, 'a')
-        $stderr.reopen(NULL_OUTPUT_UNIX, 'a')
-      end
+      $stdout.reopen(NULL_OUTPUT_WIN, 'a')
+      $stderr.reopen(NULL_OUTPUT_WIN, 'a')
     end
   end
 
