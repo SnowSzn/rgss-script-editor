@@ -643,8 +643,14 @@ export async function compileBundleFile() {
  */
 export async function runGame() {
   try {
-    let pid = await extensionGameplay.runGame();
-    logger.logInfo(`Game executable launched successfully with PID: ${pid}`);
+    const sessionId = await extensionGameplay.runGame();
+    if (sessionId === undefined) {
+      vscode.window.showWarningMessage(strings.RUN_GAME_ALREADY_RUNNING);
+      return;
+    }
+    logger.logInfo(
+      `Game executable launched successfully (Session ID: ${sessionId})`
+    );
   } catch (error) {
     logger.logErrorUnknown(error);
     showBasicErrorMessage();

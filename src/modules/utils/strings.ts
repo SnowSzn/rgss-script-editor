@@ -56,6 +56,10 @@ export const COMPILE_SCRIPT_SUCCESS = l10n.t(
   'Scripts were compiled successfully!'
 );
 
+export const RUN_GAME_ALREADY_RUNNING = l10n.t(
+  'The game is already running. Close it first or change the "runGameBehavior" setting to launch it again.'
+);
+
 export const PROCESS_EXCEPTION_NO_REPORT = l10n.t(
   'No exception was reported in the last game session.'
 );

@@ -40,6 +40,32 @@ export const enum RunGameBehavior {
 }
 
 /**
+ * Enum of game launch modes
+ */
+export const enum LaunchMode {
+  DIRECT = 'direct',
+  INTEGRATED = 'integrated',
+  EXTERNAL = 'external',
+}
+
+/**
+ * Enum of supported external terminals
+ */
+export const enum ExternalTerminal {
+  AUTO = 'auto',
+  GNOME_TERMINAL = 'gnome-terminal',
+  KITTY = 'kitty',
+  KONSOLE = 'konsole',
+  ALACRITTY = 'alacritty',
+  XTERM = 'xterm',
+  X_TERMINAL_EMULATOR = 'x-terminal-emulator',
+  POWERSHELL = 'powershell',
+  CMD = 'cmd',
+  WT = 'wt',
+  CUSTOM = 'custom',
+}
+
+/**
  * Enum of script name validation types
  */
 export const enum NameValidation {
@@ -339,7 +365,36 @@ export class Configuration {
    * @returns Wine command.
    */
   configUseWine(): string {
-    return this._getVSCodeConfig<string>('gameplay.useWine')!;
+    return this._getVSCodeConfig<string>('gameplay.useWine') ?? '';
+  }
+
+  /**
+   * Gets the game launch mode.
+   * @returns Launch mode.
+   */
+  configLaunchMode(): string {
+    return this._getVSCodeConfig<string>('gameplay.launchMode') ?? LaunchMode.DIRECT;
+  }
+
+  /**
+   * Gets the external terminal preset name.
+   * @returns External terminal name.
+   */
+  configExternalTerminal(): string {
+    return (
+      this._getVSCodeConfig<string>('gameplay.externalTerminal') ??
+      ExternalTerminal.AUTO
+    );
+  }
+
+  /**
+   * Gets the custom external terminal command array.
+   * @returns Custom command arguments array.
+   */
+  configExternalTerminalCommand(): string[] {
+    return (
+      this._getVSCodeConfig<string[]>('gameplay.externalTerminalCommand') ?? []
+    );
   }
 
   /**
@@ -798,6 +853,46 @@ export class Configuration {
         return gameBehavior;
       default:
         return RunGameBehavior.NOTHING;
+    }
+  }
+
+  /**
+   * Determines the game launch mode.
+   * @returns Launch mode.
+   */
+  determineLaunchMode(): LaunchMode {
+    const mode = this.configLaunchMode();
+    switch (mode) {
+      case LaunchMode.DIRECT:
+      case LaunchMode.INTEGRATED:
+      case LaunchMode.EXTERNAL:
+        return mode;
+      default:
+        return LaunchMode.DIRECT;
+    }
+  }
+
+  /**
+   * Determines the external terminal preset.
+   * @returns External terminal preset.
+   */
+  determineExternalTerminal(): ExternalTerminal {
+    const terminal = this.configExternalTerminal();
+    switch (terminal) {
+      case ExternalTerminal.AUTO:
+      case ExternalTerminal.GNOME_TERMINAL:
+      case ExternalTerminal.KITTY:
+      case ExternalTerminal.KONSOLE:
+      case ExternalTerminal.ALACRITTY:
+      case ExternalTerminal.XTERM:
+      case ExternalTerminal.X_TERMINAL_EMULATOR:
+      case ExternalTerminal.POWERSHELL:
+      case ExternalTerminal.CMD:
+      case ExternalTerminal.WT:
+      case ExternalTerminal.CUSTOM:
+        return terminal;
+      default:
+        return ExternalTerminal.AUTO;
     }
   }
 

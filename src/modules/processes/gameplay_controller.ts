@@ -1,11 +1,15 @@
-import * as path from 'path';
-import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as vscode from 'vscode';
 import * as marshal from '@hyrious/marshal';
 import { TextDecoder } from 'util';
 import { Configuration, RunGameBehavior } from '../utils/configuration';
 import { logger } from '../utils/logger';
+import {
+  createGameLauncher,
+  GameSession,
+  LaunchSpec,
+  parseWineCommand,
+} from './game_launchers';
 
 /**
  * Ruby exception information type.
@@ -198,9 +202,9 @@ export class GameplayController {
   private _lastException?: GameException;
 
   /**
-   * Executable processes.
+   * Active game sessions indexed by session ID.
    */
-  private _executables: Map<number, cp.ChildProcess>;
+  private _sessions: Map<string, GameSession>;
 
   /**
    * Text decoder instance.
@@ -213,7 +217,7 @@ export class GameplayController {
   constructor() {
     this._config = undefined;
     this._lastException = undefined;
-    this._executables = new Map();
+    this._sessions = new Map();
     this._textDecoder = new TextDecoder('utf8');
   }
 
@@ -232,7 +236,7 @@ export class GameplayController {
    * @returns Whether it is running or not
    */
   isRunning(): boolean {
-    return this._executables.size > 0;
+    return this._sessions.size > 0;
   }
 
   /**
@@ -257,34 +261,27 @@ export class GameplayController {
    * The promise is resolved with the termination code
    */
   async dispose() {
-    return new Promise<void>((resolve, reject) => {
-      // Checks if there is any game process currently running
-      if (!this.isRunning()) {
-        resolve();
-      }
-
-      // Kill all game processes and clear the hash tracker
-      this._executables.forEach((gameProcess) => {
-        gameProcess.kill();
-      });
-
-      // Clears attributes and resolve
-      this._executables.clear();
-      this._lastException = undefined;
-      resolve();
+    // Kill all running game sessions and clear the tracker
+    this._sessions.forEach((session) => {
+      session.kill();
     });
+
+    this._sessions.clear();
+    this._lastException = undefined;
   }
 
   /**
-   * Asynchronously runs the game executable.
+   * Asynchronously runs the game executable using the configured launch mode.
    *
-   * If the game is spawned successfully it resolves the promise with its PID.
+   * If the game is launched successfully it resolves with its session ID.
+   * If the game is already running and `runGameBehavior` is set to `nothing`,
+   * it returns `undefined` without launching a new session.
    *
    * If the game fails to run it rejects the promise with an error.
-   * @returns A promise
-   * @throws An error when process cannot be executed
+   * @returns Launched session ID, or `undefined` if skipped because it is already running.
+   * @throws An error when process cannot be executed.
    */
-  async runGame() {
+  async runGame(): Promise<string | undefined> {
     logger.logInfo('Trying to run the game executable...');
     // Checks for configuration validness
     if (!this._config) {
@@ -292,13 +289,16 @@ export class GameplayController {
     }
     // Checks if already running.
     if (this.isRunning()) {
-      let gameBehavior = this._config.determineGameBehavior();
+      const gameBehavior = this._config.determineGameBehavior();
       logger.logInfo(`Current game behavior: ${gameBehavior}`);
 
       // Process game behavior
       switch (gameBehavior) {
         case RunGameBehavior.NOTHING:
-          throw new Error('Cannot run the game because it is already running!');
+          logger.logWarning(
+            'The game is already running and runGameBehavior is set to "nothing". Skipping launch.'
+          );
+          return undefined;
         case RunGameBehavior.KILL_AND_RUN:
           await this.dispose();
           break;
@@ -310,15 +310,13 @@ export class GameplayController {
     }
 
     // Preparation
-    let workingDir = this._config.projectFolderPath?.fsPath;
-    let gamePath = this._config.determineGamePath()?.fsPath;
-    let gameArgs = this._config.determineGameArgs();
-    let exePath = '';
-    let exeArgs = [];
-    let usingWine = false;
+    const workingDir = this._config.projectFolderPath?.fsPath;
+    const gamePath = this._config.determineGamePath()?.fsPath;
+    const rawGameArgs = this._config.determineGameArgs();
+    const gameArgs = rawGameArgs?.filter((arg) => arg.length > 0);
     logger.logInfo(`Game working directory: "${workingDir}"`);
     logger.logInfo(`Game executable path: "${gamePath}"`);
-    logger.logInfo(`Game executable arguments: "${gameArgs}"`);
+    logger.logInfo(`Game executable arguments: ${JSON.stringify(gameArgs)}`);
 
     // Safe-check for variables validness
     if (!workingDir || !gamePath || !gameArgs) {
@@ -329,69 +327,69 @@ export class GameplayController {
       throw new Error(`Game executable path: "${gamePath}" does not exists!`);
     }
 
-    // Determine info based on the OS
-    logger.logInfo(`Resolving game information based on platform...`);
+    // Resolve what to execute (platform + Wine)
+    logger.logInfo('Resolving game launch specification based on platform...');
+    const spec = this._resolveLaunchSpec(gamePath, gameArgs, workingDir);
+    logger.logInfo(`Resolved command: "${spec.executable}"`);
+    logger.logInfo(`Resolved arguments: ${JSON.stringify(spec.args)}`);
+    if (spec.env) {
+      logger.logInfo(`Resolved extra env: ${JSON.stringify(spec.env)}`);
+    }
+
+    // Launch via the selected strategy (direct, integrated, or external)
+    const launcher = createGameLauncher(this._config);
+    const session = await launcher.launch(spec);
+
+    // Track session before attaching onExit in case it terminates immediately
+    this._sessions.set(session.id, session);
+    session.onExit((code, signal) =>
+      this._onProcessExit(session.id, code, signal)
+    );
+
+    return session.id;
+  }
+
+  /**
+   * Resolves the final executable, arguments, working directory, and optional
+   * environment variables based on the OS and `useWine` setting.
+   */
+  private _resolveLaunchSpec(
+    gamePath: string,
+    gameArgs: string[],
+    workingDir: string
+  ): LaunchSpec {
     switch (process.platform) {
-      case 'win32': {
-        exePath = gamePath;
-        exeArgs = gameArgs;
-        break;
-      }
+      case 'win32':
+        return {
+          executable: gamePath,
+          args: gameArgs,
+          cwd: workingDir,
+        };
       case 'darwin':
       case 'linux': {
-        // Checks game executable
-        if (this._isLinuxExecutable(gamePath)) {
-          // It is a Linux executable, try to run it
-          exePath = gamePath;
-          exeArgs = gameArgs;
-        } else {
-          // It is likely that the game is a Windows executable, use Wine
-          const wineCommand = this._config.configUseWine();
-          if (wineCommand.length > 0) {
-            exePath = wineCommand;
-            exeArgs = [`"${gamePath}"`, ...gameArgs];
-            usingWine = true;
-          } else {
-            throw new Error(
-              'Cannot run the game because it seems like a Windows executable and the command to run Wine is empty, check the extension settings to fix this'
-            );
-          }
+        const wineSetting = this._config!.configUseWine().trim();
+        const parsedWine = parseWineCommand(wineSetting);
+        if (parsedWine) {
+          return {
+            executable: parsedWine.executable,
+            args: [...parsedWine.args, gamePath, ...gameArgs],
+            cwd: workingDir,
+            env:
+              Object.keys(parsedWine.env).length > 0
+                ? parsedWine.env
+                : undefined,
+          };
         }
-        break;
+        return {
+          executable: gamePath,
+          args: gameArgs,
+          cwd: workingDir,
+        };
       }
-      default: {
+      default:
         throw new Error(
           `Cannot launch the game because the platform: "${process.platform}" is unknown or not supported!`
         );
-      }
-    }
-
-    // Launch game process
-    logger.logInfo(`Resolved process command: "${exePath}"`);
-    logger.logInfo(`Resolved process arguments: "${exeArgs}"`);
-    logger.logInfo('Spawning process...');
-    // Process should not be piped because if 'console' is passed as an argument to a RGSS3
-    // executable, when the process spawns, it redirects $stdout and $stderr to the console window.
-    // Making it impossible for the extension to listen to either $stdout or $stderr.
-    const gameProcess = cp.spawn(exePath, exeArgs, {
-      cwd: workingDir,
-      stdio: ['ignore', 'ignore', 'ignore'],
-      shell: usingWine,
-    });
-
-    // Checks if the process spawned correctly
-    if (gameProcess && gameProcess.pid) {
-      // Prepares callbacks
-      gameProcess.on('exit', (code, signal) =>
-        this._onProcessExit(gameProcess.pid!, code, signal)
-      );
-
-      // Tracks the game process
-      this._executables.set(gameProcess.pid, gameProcess);
-
-      return gameProcess.pid;
-    } else {
-      return undefined;
     }
   }
 
@@ -443,44 +441,30 @@ export class GameplayController {
   }
 
   /**
-   * Method called when the current game process finishes its execution.
-   * @param pid Game process PID.
+   * Method called when the current game session finishes its execution.
+   * @param sessionId Game session ID.
    * @param code Exit code.
    * @param signal Exit signal.
    */
   private _onProcessExit(
-    pid: number,
+    sessionId: string,
     code: number | null,
     signal: NodeJS.Signals | null
   ) {
     logger.logInfo(
-      `Game execution (PID: ${pid}) finished with code: ${code}, signal: ${signal}`
+      `Game session (${sessionId}) finished with code: ${code}, signal: ${signal}`
     );
 
     // Resets for next game run
-    this._executables.delete(pid);
+    this._sessions.delete(sessionId);
 
     // Checks exception
     if (this._config) {
       // Checks output file for possible exceptions that killed the game
-      let output = this._config.determineGameLogPath()?.fsPath;
+      const output = this._config.determineGameLogPath()?.fsPath;
       if (output && fs.existsSync(output)) {
         this.createException(output);
       }
-    }
-  }
-
-  /**
-   * Checks If the given file is an executable for Linux
-   * @param file File path
-   * @returns Whether it is an executable or not.
-   */
-  private _isLinuxExecutable(file: string): boolean {
-    try {
-      fs.accessSync(file, fs.constants.X_OK);
-      return !(path.extname(file).toLowerCase() === '.exe');
-    } catch (error: any) {
-      return false;
     }
   }
 }

@@ -13,6 +13,7 @@
   "The bundle file was created successfully!": "¡El fichero compilado se creó correctamente!",
   "You must select at least one section on the tree view to create the bundle file!": "¡Debes seleccionar al menos una sección en la vista en árbol para crear el fichero compilado!",
   "Scripts were compiled successfully!": "¡Los scripts se compilaron correctamente!",
+  "The game is already running. Close it first or change the \"runGameBehavior\" setting to launch it again.": "El juego ya está en ejecución. Ciérralo primero o cambia el ajuste \"runGameBehavior\" para volver a lanzarlo.",
   "No exception was reported in the last game session.": "No se reportaron excepciones en la última sesión del juego.",
   "An exception was reported in the last game session.": "Se reportó una excepción en la última sesión del juego.",
   "Peek Backtrace": "Ver Rastreo",

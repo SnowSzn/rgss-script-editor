@@ -332,6 +332,63 @@
             "description": "%configuration.gameplay.useWine.description%",
             "order": 51
           },
+          "rgssScriptEditor.gameplay.launchMode": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "integrated",
+              "external"
+            ],
+            "enumDescriptions": [
+              "%configuration.gameplay.launchMode.enumDescriptionDirect%",
+              "%configuration.gameplay.launchMode.enumDescriptionIntegrated%",
+              "%configuration.gameplay.launchMode.enumDescriptionExternal%"
+            ],
+            "default": "direct",
+            "description": "%configuration.gameplay.launchMode.description%",
+            "order": 52
+          },
+          "rgssScriptEditor.gameplay.externalTerminal": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "gnome-terminal",
+              "kitty",
+              "konsole",
+              "alacritty",
+              "xterm",
+              "x-terminal-emulator",
+              "powershell",
+              "cmd",
+              "wt",
+              "custom"
+            ],
+            "enumDescriptions": [
+              "%configuration.gameplay.externalTerminal.enumDescriptionAuto%",
+              "%configuration.gameplay.externalTerminal.enumDescriptionGnomeTerminal%",
+              "%configuration.gameplay.externalTerminal.enumDescriptionKitty%",
+              "%configuration.gameplay.externalTerminal.enumDescriptionKonsole%",
+              "%configuration.gameplay.externalTerminal.enumDescriptionAlacritty%",
+              "%configuration.gameplay.externalTerminal.enumDescriptionXterm%",
+              "%configuration.gameplay.externalTerminal.enumDescriptionXTerminalEmulator%",
+              "%configuration.gameplay.externalTerminal.enumDescriptionPowershell%",
+              "%configuration.gameplay.externalTerminal.enumDescriptionCmd%",
+              "%configuration.gameplay.externalTerminal.enumDescriptionWt%",
+              "%configuration.gameplay.externalTerminal.enumDescriptionCustom%"
+            ],
+            "default": "auto",
+            "description": "%configuration.gameplay.externalTerminal.description%",
+            "order": 53
+          },
+          "rgssScriptEditor.gameplay.externalTerminalCommand": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "%configuration.gameplay.externalTerminalCommand.description%",
+            "order": 54
+          },
           "rgssScriptEditor.gameplay.runGameBehavior": {
             "type": "string",
             "enum": [

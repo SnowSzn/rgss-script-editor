@@ -1016,7 +1016,7 @@ class EditorSectionFolder extends EditorSectionBase {
     // since the section will be deleted and it can provoke a position mismatch
     if (sameParent) {
       const index = this.getChildPos(section);
-      if (pos != undefined && index !== -1 && pos > index) {
+      if (pos !== undefined && index !== -1 && pos > index) {
         pos--;
       }
     }
@@ -1028,7 +1028,7 @@ class EditorSectionFolder extends EditorSectionBase {
     section.setParent(this);
 
     // Inserts new section at the given position
-    if (pos == undefined || pos < 0 || pos >= this._children.length) {
+    if (pos === undefined || pos < 0 || pos >= this._children.length) {
       this._children.push(section);
     } else {
       this._children.splice(pos, 0, section);
@@ -1470,8 +1470,8 @@ export class ScriptsController {
       let code = section.isType(EditorSectionType.Script)
         ? fs.readFileSync(section.resourceUri.fsPath, { encoding: 'utf8' })
         : section.isType(EditorSectionType.Folder)
-        ? EDITOR_SECTION_FOLDER_CONTENTS
-        : '';
+          ? EDITOR_SECTION_FOLDER_CONTENTS
+          : '';
 
       // Creates a new bundle section
       bundle[index] = [];
@@ -2180,7 +2180,7 @@ export class ScriptsController {
     const sectionCode = options.sectionContents?.trim();
 
     // Determines section type
-    if (sectionCode != undefined) {
+    if (sectionCode !== undefined) {
       // Section has code in it (comes from a bundle file)
       if (sectionCode === EDITOR_SECTION_FOLDER_CONTENTS) {
         return EditorSectionType.Folder;
@@ -2598,7 +2598,6 @@ export class ScriptsController {
 #
 # You don't have to modify anything here manually, this script will be
 # recreated automatically if a setting in the VSCode extension is changed.
-# 
 #
 module ScriptLoaderConfiguration
   #
@@ -2660,13 +2659,13 @@ end
 #
 module ScriptLoader
   include ScriptLoaderConfiguration
-  
+
   # Script loader error message.
   LOAD_ERROR_MSG = "If you are reading this it's because something went " \\
   "horribly wrong when loading scripts.\\n\\nThe game couldn't load any " \\
   "script so the game will stop after closing this message instantly.\\n\\n" \\
   "Check the load order to make sure scripts in there exist!"
-  
+
   # Standard null output on Unix-like systems.
   NULL_OUTPUT_UNIX = "/dev/null"
 
@@ -2678,6 +2677,14 @@ module ScriptLoader
   #
   class ResetLoader < StandardError; end
 
+  #
+  # Checks if the platform is MKXP or MKXP-Z
+  #
+  # @return [Boolean]
+  #
+  def self.mkxp?
+    $MKXP
+  end
 
   #
   # Checks if the platform is Windows-like
@@ -2714,7 +2721,7 @@ module ScriptLoader
   def self.rgss2?
     File.file?("Data/Scripts.rvdata")
   end
-  
+
   #
   # Checks if the project's version is RGSS3.
   #
@@ -2723,7 +2730,7 @@ module ScriptLoader
   def self.rgss3?
     File.file?("Data/Scripts.rvdata2")
   end
-  
+
   #
   # Checks if the game is currently running in test mode.
   #
@@ -2766,6 +2773,7 @@ module ScriptLoader
   #
   def self.run
     begin
+      Signal.trap("HUP") { exit 0 } if mkxp?
       ensure_file_descriptor_validness
       File.delete(LOG_FILE_PATH) if LOGGING && File.file?(LOG_FILE_PATH)
 
@@ -2836,7 +2844,7 @@ module ScriptLoader
   # Loads all scripts from a RPG Maker bundle file.
   #
   # Returns nil if the bundle file is invalid.
-  # 
+  #
   # @param path [String] Bundle file path.
   #
   # @return [Integer] Scripts loaded.
@@ -2860,12 +2868,12 @@ module ScriptLoader
     # Returns the number of scripts loaded
     bundle.size
   end
-  
+
   #
   # Loads all scripts from a load order file.
   #
   # Path can be a loose Ruby script file.
-  # 
+  #
   # @param path [String] Bundle file path.
   #
   # @return [Integer] Scripts loaded.
@@ -2886,7 +2894,7 @@ module ScriptLoader
           log("Skipping: '#{entry}'")
           next
         end
-        
+
         script_path = File.expand_path(entry.chomp, file_dir)
         unless File.file?(script_path)
           log("Cannot load: '#{entry}' it is either missing or not a file.")

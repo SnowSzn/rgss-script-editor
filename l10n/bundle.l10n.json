@@ -13,6 +13,7 @@
   "The bundle file was created successfully!": "The bundle file was created successfully!",
   "You must select at least one section on the tree view to create the bundle file!": "You must select at least one section on the tree view to create the bundle file!",
   "Scripts were compiled successfully!": "Scripts were compiled successfully!",
+  "The game is already running. Close it first or change the \"runGameBehavior\" setting to launch it again.": "The game is already running. Close it first or change the \"runGameBehavior\" setting to launch it again.",
   "No exception was reported in the last game session.": "No exception was reported in the last game session.",
   "An exception was reported in the last game session.": "An exception was reported in the last game session.",
   "Peek Backtrace": "Peek Backtrace",
