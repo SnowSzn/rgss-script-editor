@@ -1536,6 +1536,13 @@ export async function updateTextEditor(editor?: vscode.TextEditor) {
       });
     }
   } catch (error) {
+    // Ignore normal VS Code RPC cancellation when switching editors or shutting down
+    if (
+      error instanceof Error &&
+      (error.name === 'Canceled' || error.message === 'Canceled')
+    ) {
+      return;
+    }
     logger.logErrorUnknown(error);
   }
 }

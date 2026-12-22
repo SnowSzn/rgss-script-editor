@@ -602,7 +602,7 @@
       "view/title": [
         {
           "command": "rgss-script-editor.chooseEditorMode",
-          "when": "view == rgss-script-editor.editorView",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "navigation"
         },
         {
@@ -622,47 +622,47 @@
         },
         {
           "command": "rgss-script-editor.sectionCreate",
-          "when": "view == rgss-script-editor.editorView",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "1"
         },
         {
           "command": "rgss-script-editor.processGameException",
-          "when": "view == rgss-script-editor.editorView",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "2"
         },
         {
           "command": "rgss-script-editor.createScriptLoader",
-          "when": "view == rgss-script-editor.editorView",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "3"
         },
         {
           "command": "rgss-script-editor.createBundleFile",
-          "when": "view == rgss-script-editor.editorView",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "4"
         },
         {
           "command": "rgss-script-editor.createBackupBundleFile",
-          "when": "view == rgss-script-editor.editorView",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "4"
         },
         {
           "command": "rgss-script-editor.createBackupLoadOrder",
-          "when": "view == rgss-script-editor.editorView",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "4"
         },
         {
           "command": "rgss-script-editor.createSelectedBundleFile",
-          "when": "view == rgss-script-editor.editorView",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "4"
         },
         {
           "command": "rgss-script-editor.createObfuscatedBundleFile",
-          "when": "view == rgss-script-editor.editorView",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "4"
         },
         {
           "command": "rgss-script-editor.importScripts",
-          "when": "view == rgss-script-editor.editorView",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "5"
         }
       ],
