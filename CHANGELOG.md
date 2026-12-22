@@ -2,6 +2,56 @@
 
 All notable changes to the "rgss-script-editor" extension will be documented in this file.
 
+## [1.7.0] - 22/12/2026
+
+### Added
+
+- Game terminal launch modes (`rgssScriptEditor.gameplay.launchMode`):
+  - `direct`: launch the game executable directly without a terminal
+  - `integrated`: run the game inside the VS Code integrated terminal (recommended for MKXP-Z stdout/stderr output)
+  - `external`: run the game in an external OS terminal with built-in presets (`auto`, `gnome-terminal`, `kitty`, `konsole`, `alacritty`, `xterm`, `x-terminal-emulator`, `powershell`, `cmd`, `wt`) and `custom` template support (`rgssScriptEditor.gameplay.externalTerminalCommand`)
+- Script bundle obfuscation modes (`rgssScriptEditor.external.compileObfuscation`):
+  - `none`: standard multi-section bundle preserving tree structure
+  - `merge`: merges all enabled scripts into a single `Main` script
+  - `encoded`: merges and encodes all enabled scripts into a self-contained random-key XOR + Zlib + Base64 loader (compatible with RGSS1/2/3 and MKXP-Z without Ruby gems)
+  - `custom`: passes the merged script through a user-defined external command (`rgssScriptEditor.external.compileObfuscationCommand`, trusted workspaces only), enabling workflows such as Ruby 3.x / MKXP-Z YARV bytecode compilation
+- New command **Create an Obfuscated Bundle File With Enabled Scripts** with mode picker, confirmation dialog, and Save Dialog
+- New **Refresh Script Tree** button (`rgss-script-editor.refreshTree`) to reload `load_order.txt` and rescan scripts from disk
+- Persistent collapsed folder state per project stored in VS Code `workspaceState`
+- Dynamic **Collapse All / Expand All** toggle button in the script tree toolbar
+- Auto-generated `//` warning header at the top of `load_order.txt` (ignored by both the extension and the Ruby script loader)
+- Automatic parent/ancestor folder checkbox synchronization:
+  - Enabling a child enables its ancestor folders without enabling sibling children
+  - Disabling all checkable children (or deleting/moving the last enabled child) automatically disables ancestor folders
+- Comprehensive **Building & Distributing Your Game** workflow documentation in `README.md`
+
+### Changed
+
+- Simplified Linux Wine handling (`rgssScriptEditor.gameplay.useWine`): Wine is now used whenever `useWine` is non-empty (supporting leading env vars and extra arguments) and skipped when empty, allowing native Linux executables regardless of file extension
+- Combined `editorTestMode`, `nativeConsole`, and `customArguments` automatically without duplicating flags (supporting quoted custom arguments)
+- Show a warning notification instead of throwing an error with backtrace when attempting to launch the game while already running with `runGameBehavior` set to `nothing`
+- Removed **Open Load Order File** from the tree view inline toolbar (remains available in the Command Palette)
+- Added `SIGHUP` trap for MKXP/MKXP-Z in the Ruby script loader for clean shutdown when closing a terminal
+- Updated project dependencies and migrated ESLint to flat config (`eslint.config.mjs`), resolving all security advisories
+
+### Removed
+
+- Removed `rgssScriptEditor.gameplay.automaticArgumentsDetection` setting (built-in flags and `customArguments` are now always combined)
+
+### Fixed
+
+- Fixed RGSS3 stdout redirection in `ScriptLoader.ensure_file_descriptor_validness` so MKXP/MKXP-Z is skipped
+- Fixed new sections created or discovered inside disabled folders inheriting `true` instead of the parent folder's load state
+- Fixed tree context-menu actions (`Delete`, `Cut`, `Copy`, `Toggle Load`, `Copy Path`, `Create Selected Bundle`) ignoring the right-clicked item when tree selection was empty or different
+- Fixed section ordering bug when moving or pasting multiple sections at index `0`
+- Fixed dotted folder and script names (e.g. `v1.2`, `Core.v2`) being truncated on creation, rename, or move
+- Fixed `sectionRename` mutating the in-memory tree before `fs.renameSync` succeeded
+- Fixed race condition and unhandled promise rejections when processing game exception dump files
+- Fixed errors when changing settings or invoking project-dependent commands with no RPG Maker project active
+- Fixed `openFolder` shell quoting issues by spawning OS file explorers directly without a shell
+- Fixed deactivation cleanup by returning `manager.dispose()` from `deactivate()` and guarding each disposable
+- Ignored benign `Canceled` RPC errors in `updateTextEditor` and hid tree view title actions until scripts are extracted
+
 ## [1.6.1] - 18/10/2025
 
 ### Fixed
