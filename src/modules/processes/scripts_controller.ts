@@ -548,10 +548,13 @@ export abstract class EditorSectionBase extends vscode.TreeItem {
   }
 
   /**
-   * Gets this editor section file name without extension.
-   * @returns Editor section file name.
+   * Gets this editor section name (full folder basename for folders, or filename without `.rb` for scripts).
+   * @returns Editor section name.
    */
   getName(): string {
+    if (this.isType(EditorSectionType.Folder)) {
+      return path.basename(this.resourceUri.fsPath);
+    }
     return path.parse(this.resourceUri.fsPath).name;
   }
 
@@ -780,9 +783,9 @@ export abstract class EditorSectionBase extends vscode.TreeItem {
    * @param uri New uri path
    */
   rename(uri: vscode.Uri) {
-    // Updates this instance information
-    this.label = path.parse(uri.fsPath).name;
+    // Updates this instance information (preserving dots in folder names)
     this.resourceUri = uri;
+    this.label = this.getName();
 
     // Triggers reset
     this._reset();
@@ -1990,12 +1993,15 @@ export class ScriptsController {
       case EditorSectionType.Folder:
       case EditorSectionType.Script: {
         let oldUri = target.resourceUri;
+        if (oldUri.fsPath === uri.fsPath) {
+          break;
+        }
 
-        // Renames section to the new uri path
-        target.rename(uri);
-
-        // Updates file system reference
+        // Update file system first so in-memory tree stays consistent if fs.renameSync throws
         fs.renameSync(oldUri.fsPath, uri.fsPath);
+
+        // Rename in-memory section after disk rename succeeds
+        target.rename(uri);
         break;
       }
     }
@@ -2330,9 +2336,9 @@ export class ScriptsController {
         break;
       }
       case EditorSectionType.Folder: {
-        // Determines the folder name
+        // Use full basename so dotted folder names (e.g. "v1.2") are preserved
         const folder =
-          section.name.length === 0 ? 'Untitled Folder' : section.name;
+          section.base.length === 0 ? 'Untitled Folder' : section.base;
 
         // Determines section URI
         uri = vscode.Uri.joinPath(parent, section.dir, folder);
@@ -2355,9 +2361,10 @@ export class ScriptsController {
         break;
       }
       case EditorSectionType.Script: {
-        // Determines the base path
-        const script =
-          section.name.length === 0 ? 'Untitled Script' : section.name;
+        // Strip only `.rb` if present so dotted script names (e.g. "Core.v2") are preserved
+        const baseName =
+          section.ext.toLowerCase() === '.rb' ? section.name : section.base;
+        const script = baseName.length === 0 ? 'Untitled Script' : baseName;
 
         // Determines section URI
         uri = vscode.Uri.joinPath(parent, section.dir, script.concat('.rb'));

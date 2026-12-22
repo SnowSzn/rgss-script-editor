@@ -69,7 +69,7 @@ export function isRubyFile(file: string): boolean {
  */
 export function isFolderLike(folder: string): boolean {
   const baseName = path.basename(folder);
-  return baseName.length > 0 && path.extname(baseName).length === 0;
+  return baseName.length > 0 && !isRubyFileLike(folder);
 }
 
 /**
