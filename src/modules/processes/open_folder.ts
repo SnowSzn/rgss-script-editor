@@ -15,27 +15,42 @@ export async function openFolder(folderPath: string): Promise<cp.ChildProcess> {
   if (!fs.existsSync(folderPath)) {
     throw new Error(`The given folder path: "${folderPath}" does not exists!`);
   }
-  // Open folder
+
+  // Resolve OS file explorer binary without invoking a shell
   let command = '';
   switch (process.platform) {
-    case 'win32': {
-      command = `start "RGSS Script Editor" "${folderPath}"`;
+    case 'win32':
+      command = 'explorer.exe';
       break;
-    }
-    case 'linux': {
-      command = `xdg-open "${folderPath}"`;
+    case 'linux':
+      command = 'xdg-open';
       break;
-    }
-    case 'darwin': {
-      command = `open "${folderPath}"`;
+    case 'darwin':
+      command = 'open';
       break;
-    }
-    default: {
+    default:
       throw new Error(
         `Cannot open folder because the platform: "${process.platform}" is not supported!`
       );
-    }
   }
-  let folderProcess = cp.exec(command);
-  return folderProcess;
+
+  return new Promise<cp.ChildProcess>((resolve, reject) => {
+    const folderProcess = cp.spawn(command, [folderPath], {
+      detached: true,
+      stdio: 'ignore',
+    });
+
+    const onSpawn = () => {
+      folderProcess.off('error', onError);
+      resolve(folderProcess);
+    };
+
+    const onError = (err: Error) => {
+      folderProcess.off('spawn', onSpawn);
+      reject(err);
+    };
+
+    folderProcess.once('spawn', onSpawn);
+    folderProcess.once('error', onError);
+  });
 }
