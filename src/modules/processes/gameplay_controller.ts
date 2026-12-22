@@ -207,6 +207,12 @@ export class GameplayController {
   private _sessions: Map<string, GameSession>;
 
   /**
+   * Guards against concurrent exception file processing between the file watcher
+   * and process exit callback.
+   */
+  private _processingException: boolean;
+
+  /**
    * Text decoder instance.
    */
   private _textDecoder: TextDecoder;
@@ -218,6 +224,7 @@ export class GameplayController {
     this._config = undefined;
     this._lastException = undefined;
     this._sessions = new Map();
+    this._processingException = false;
     this._textDecoder = new TextDecoder('utf8');
   }
 
@@ -394,50 +401,93 @@ export class GameplayController {
   }
 
   /**
-   * Creates a ruby exception object from the given exception file
+   * Creates a ruby exception object from the given exception file.
+   *
+   * Guards against concurrent calls from the file watcher and process exit handler,
+   * and retries briefly if the file is still being flushed by the game process.
    * @param exceptionFilePath Exception file path
-   * @throws An error if file does not exists
-   * @throws An error if it is impossible to create a ruby exception object
+   * @throws An error if it is impossible to parse the ruby exception object
    */
   async createException(exceptionFilePath: string) {
-    // Checks if the exception file path exists
-    if (!fs.existsSync(exceptionFilePath)) {
-      throw new Error(
-        `Exception file path: "${exceptionFilePath}" does not exists!`
-      );
+    if (this._processingException) {
+      return;
     }
 
-    // If file exists, an exception ocurred in the last game session
-    let contents = fs.readFileSync(exceptionFilePath);
-    let rubyError = marshal.load(contents, {
-      string: 'binary',
-      hashSymbolKeysToString: true,
-    }) as RubyExceptionInfo;
-    // Process exception binary data
-    let type = this._textDecoder.decode(rubyError.type);
-    let mesg = this._textDecoder.decode(rubyError.mesg);
-    let back = rubyError.back.map((item) => this._textDecoder.decode(item));
-    // Build the extension error instance
-    let exception = new GameException(type, mesg);
-    back.forEach((backtrace) => {
-      let match = backtrace.match(GAME_EXCEPTION_REGEXP);
-      if (match) {
-        let file = match[1];
-        let line = parseInt(match[2]);
-        let mesg = match[3];
-        // Skips invalid backtrace lines, only files that exists.
-        // RPG Maker includes backtrace lines of scripts inside its built-in editor.
-        if (fs.existsSync(file)) {
-          exception.addTrace(file, line, mesg);
+    this._processingException = true;
+    try {
+      // File may already have been consumed by another trigger
+      if (!fs.existsSync(exceptionFilePath)) {
+        return;
+      }
+
+      // Retry briefly if the file watcher fired while Ruby was still flushing the dump
+      const maxAttempts = 4;
+      let rubyError: RubyExceptionInfo | undefined = undefined;
+      let lastError: unknown = undefined;
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        if (!fs.existsSync(exceptionFilePath)) {
+          return;
+        }
+        try {
+          const contents = fs.readFileSync(exceptionFilePath);
+          if (contents.length > 0) {
+            rubyError = marshal.load(contents, {
+              string: 'binary',
+              hashSymbolKeysToString: true,
+            }) as RubyExceptionInfo;
+            break;
+          }
+        } catch (error) {
+          lastError = error;
+        }
+
+        if (attempt < maxAttempts - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
         }
       }
-    });
-    // Updates last exception.
-    this._lastException = exception;
-    // Deletes output for next game run
-    fs.unlinkSync(exceptionFilePath);
-    // Executes command to process the exception.
-    vscode.commands.executeCommand('rgss-script-editor.processGameException');
+
+      if (!rubyError) {
+        if (lastError) {
+          throw lastError;
+        }
+        return;
+      }
+
+      // Process exception binary data
+      const type = this._textDecoder.decode(rubyError.type);
+      const mesg = this._textDecoder.decode(rubyError.mesg);
+      const back = rubyError.back.map((item) => this._textDecoder.decode(item));
+
+      // Build the extension error instance
+      const exception = new GameException(type, mesg);
+      back.forEach((backtrace) => {
+        const match = backtrace.match(GAME_EXCEPTION_REGEXP);
+        if (match) {
+          const file = match[1];
+          const line = parseInt(match[2]);
+          const traceMesg = match[3];
+          // Skips invalid backtrace lines, only files that exist.
+          // RPG Maker includes backtrace lines of scripts inside its built-in editor.
+          if (fs.existsSync(file)) {
+            exception.addTrace(file, line, traceMesg);
+          }
+        }
+      });
+
+      // Updates last exception.
+      this._lastException = exception;
+
+      // Deletes output for next game run (guarded in case already removed)
+      if (fs.existsSync(exceptionFilePath)) {
+        fs.unlinkSync(exceptionFilePath);
+      }
+
+      // Executes command to process the exception.
+      vscode.commands.executeCommand('rgss-script-editor.processGameException');
+    } finally {
+      this._processingException = false;
+    }
   }
 
   /**
@@ -463,7 +513,9 @@ export class GameplayController {
       // Checks output file for possible exceptions that killed the game
       const output = this._config.determineGameLogPath()?.fsPath;
       if (output && fs.existsSync(output)) {
-        this.createException(output);
+        void this.createException(output).catch((error) => {
+          logger.logErrorUnknown(error);
+        });
       }
     }
   }

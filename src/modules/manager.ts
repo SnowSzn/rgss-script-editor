@@ -1628,7 +1628,7 @@ async function watcherScriptOnDidDelete(uri: vscode.Uri) {
  */
 async function watcherGameOutputOnDidCreate(uri: vscode.Uri) {
   try {
-    extensionGameplay.createException(uri.fsPath);
+    await extensionGameplay.createException(uri.fsPath);
   } catch (error) {
     logger.logErrorUnknown(error);
   }
