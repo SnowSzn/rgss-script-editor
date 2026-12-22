@@ -349,16 +349,27 @@
             "enum": [
               "none",
               "merge",
-              "encoded"
+              "encoded",
+              "custom"
             ],
             "enumDescriptions": [
               "%configuration.external.compileObfuscation.enumDescriptionNone%",
               "%configuration.external.compileObfuscation.enumDescriptionMerge%",
-              "%configuration.external.compileObfuscation.enumDescriptionEncoded%"
+              "%configuration.external.compileObfuscation.enumDescriptionEncoded%",
+              "%configuration.external.compileObfuscation.enumDescriptionCustom%"
             ],
             "default": "none",
             "markdownDescription": "%configuration.external.compileObfuscation.description%",
             "order": 46
+          },
+          "rgssScriptEditor.external.compileObfuscationCommand": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "%configuration.external.compileObfuscationCommand.description%",
+            "order": 47
           },
           "rgssScriptEditor.gameplay.gameExecutablePath": {
             "type": "string",

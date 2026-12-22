@@ -4,6 +4,7 @@ import * as workspaceState from './context/workspace_state';
 import * as strings from './utils/strings';
 import { FileSystemWatcher } from './utils/filewatcher';
 import { CompileObfuscation, Configuration } from './utils/configuration';
+import { parseCommandTokens } from './utils/commandutils';
 import { logger } from './utils/logger';
 import { openFolder } from './processes/open_folder';
 import { GameplayController } from './processes/gameplay_controller';
@@ -628,6 +629,11 @@ export async function createObfuscatedBundleFile() {
           description: strings.BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED_DESC,
           mode: CompileObfuscation.ENCODED,
         },
+        {
+          label: strings.BUNDLE_CREATE_OBFUSCATED_OPT_CUSTOM,
+          description: strings.BUNDLE_CREATE_OBFUSCATED_OPT_CUSTOM_DESC,
+          mode: CompileObfuscation.CUSTOM,
+        },
       ],
       {
         placeHolder: strings.BUNDLE_CREATE_OBFUSCATED_PLACEHOLDER,
@@ -636,6 +642,24 @@ export async function createObfuscatedBundleFile() {
     );
     if (!modePick) {
       return;
+    }
+
+    // Resolve custom command (use setting if configured, otherwise prompt via InputBox)
+    let customCommand: string[] | undefined = undefined;
+    if (modePick.mode === CompileObfuscation.CUSTOM) {
+      const configured = extensionConfig.configCompileObfuscationCommand();
+      if (configured.length > 0) {
+        customCommand = configured;
+      } else {
+        const rawCommand = await vscode.window.showInputBox({
+          prompt: strings.BUNDLE_CREATE_OBFUSCATED_CUSTOM_PROMPT,
+          placeHolder: strings.BUNDLE_CREATE_OBFUSCATED_CUSTOM_PLACEHOLDER,
+        });
+        if (!rawCommand || rawCommand.trim().length === 0) {
+          return;
+        }
+        customCommand = parseCommandTokens(rawCommand);
+      }
     }
 
     // Ask the user to confirm since obfuscation removes reconstructible tree structure
@@ -671,11 +695,24 @@ export async function createObfuscatedBundleFile() {
       true
     );
 
-    const response = await extensionScripts.createBundle(
-      loadedSections,
-      bundleFilePath,
-      { obfuscation: modePick.mode }
-    );
+    const runBundleCreation = (token?: vscode.CancellationToken) =>
+      extensionScripts.createBundle(loadedSections, bundleFilePath, {
+        obfuscation: modePick.mode,
+        customCommand,
+        cancellationToken: token,
+      });
+
+    const response =
+      modePick.mode === CompileObfuscation.CUSTOM
+        ? await vscode.window.withProgress(
+            {
+              location: vscode.ProgressLocation.Notification,
+              title: strings.BUNDLE_OBFUSCATION_PROGRESS,
+              cancellable: true,
+            },
+            (_progress, token) => runBundleCreation(token)
+          )
+        : await runBundleCreation();
 
     if (response === ScriptsController.BUNDLE_CREATED) {
       logger.logInfo(
@@ -716,15 +753,34 @@ export async function compileBundleFile() {
 
     // Create bundle file using the configured obfuscation mode
     const obfuscation = extensionConfig.determineCompileObfuscation();
+    const customCommand =
+      obfuscation === CompileObfuscation.CUSTOM
+        ? extensionConfig.configCompileObfuscationCommand()
+        : undefined;
     const loadedSections = extensionScripts.root.filterChildren(
       (section) => section.isLoaded(),
       true
     );
-    let response = await extensionScripts.createBundle(
-      loadedSections,
-      destination,
-      { obfuscation }
-    );
+
+    const runCompile = (token?: vscode.CancellationToken) =>
+      extensionScripts.createBundle(loadedSections, destination, {
+        obfuscation,
+        customCommand,
+        cancellationToken: token,
+      });
+
+    const response =
+      obfuscation === CompileObfuscation.CUSTOM
+        ? await vscode.window.withProgress(
+            {
+              location: vscode.ProgressLocation.Notification,
+              title: strings.BUNDLE_OBFUSCATION_PROGRESS,
+              cancellable: true,
+            },
+            (_progress, token) => runCompile(token)
+          )
+        : await runCompile();
+
     if (response === ScriptsController.BUNDLE_CREATED) {
       logger.logInfo(
         `Bundle file compiled successfully (obfuscation: ${obfuscation}) at: "${destination.fsPath}"`

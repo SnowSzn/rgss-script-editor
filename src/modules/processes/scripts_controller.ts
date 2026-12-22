@@ -1,5 +1,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
+import * as os from 'os';
+import * as cp from 'child_process';
 import * as zlib from 'zlib';
 import * as marshal from '@hyrious/marshal';
 import * as crypto from 'crypto';
@@ -52,7 +54,61 @@ export type ControllerBundleOptions = {
    * Section name used for the single entry when merging or encoding scripts.
    */
   mergedScriptName?: string;
+
+  /**
+   * External command template array used when {@link obfuscation} is {@link CompileObfuscation.CUSTOM}.
+   */
+  customCommand?: string[];
+
+  /**
+   * Optional cancellation token for aborting long-running external obfuscators.
+   */
+  cancellationToken?: vscode.CancellationToken;
 };
+
+/**
+ * Default timeout in milliseconds for external custom obfuscation commands.
+ */
+const CUSTOM_OBFUSCATION_TIMEOUT_MS = 60_000;
+
+/**
+ * Expands a custom obfuscation command template with `${input}`, `${output}`, and `${cwd}`.
+ * @param template Command template array.
+ * @param vars Resolved placeholder values.
+ * @returns Expanded `[binary, ...args]` array.
+ */
+export function expandObfuscationCommand(
+  template: readonly string[],
+  vars: { input: string; output: string; cwd: string }
+): string[] {
+  if (template.length === 0) {
+    throw new Error(
+      'Compile obfuscation is set to "custom", but "rgssScriptEditor.external.compileObfuscationCommand" is empty.'
+    );
+  }
+
+  const usesOutput = template.some((item) => item.includes('${output}'));
+  if (!usesOutput) {
+    throw new Error(
+      'Custom obfuscation command must include the "${output}" placeholder so the extension can read the transformed script.'
+    );
+  }
+
+  const expanded = template.map((item) =>
+    item
+      .replace(/\$\{input\}/g, vars.input)
+      .replace(/\$\{output\}/g, vars.output)
+      .replace(/\$\{cwd\}/g, vars.cwd)
+  );
+
+  if (expanded[0].trim().length === 0) {
+    throw new Error(
+      'Custom obfuscation command resolved to an empty executable.'
+    );
+  }
+
+  return expanded;
+}
 
 /**
  * Default section name used when creating a merged single-script bundle.
@@ -1639,11 +1695,10 @@ export class ScriptsController {
     const bundle: any[][] =
       obfuscation === CompileObfuscation.NONE
         ? this._buildStandardBundle(sections)
-        : this._buildMergedBundle(
-            sections,
-            scriptName,
-            obfuscation === CompileObfuscation.ENCODED
-          );
+        : await this._buildMergedBundle(sections, scriptName, obfuscation, {
+            customCommand: options?.customCommand,
+            cancellationToken: options?.cancellationToken,
+          });
 
     // Marshalizes the bundle file contents
     let bundleMarshalized = marshal.dump(bundle, {
@@ -2766,20 +2821,27 @@ export class ScriptsController {
    * are stripped, and any standalone `__END__` section in an individual script is truncated
    * so it does not swallow subsequent scripts.
    *
-   * When `encoded` is true, the merged source is further compressed and XOR-encoded with a
-   * random 32-byte key into a self-contained Ruby loader stub compatible with RGSS1/2/3 and MKXP-Z.
+   * Depending on `obfuscation`:
+   * - `MERGE`: stores the merged Ruby source as-is.
+   * - `ENCODED`: wraps the merged source in a self-contained XOR/Zlib/Base64 Ruby stub.
+   * - `CUSTOM`: pipes the merged source through the configured external command (`${input}` -> `${output}`).
    * @param sections List of editor sections.
    * @param scriptName Section name for the single merged entry.
-   * @param encoded Whether to wrap the merged code in an XOR/Zlib/Base64 decoder stub.
+   * @param obfuscation Obfuscation mode (`MERGE`, `ENCODED`, or `CUSTOM`).
+   * @param customOptions Optional custom command and cancellation token.
    * @returns Single-entry unserialized RPG Maker bundle array.
    */
-  private _buildMergedBundle(
+  private async _buildMergedBundle(
     sections: readonly EditorSectionBase[],
     scriptName: string,
-    encoded: boolean
-  ): any[][] {
+    obfuscation: CompileObfuscation,
+    customOptions?: {
+      customCommand?: string[];
+      cancellationToken?: vscode.CancellationToken;
+    }
+  ): Promise<any[][]> {
     logger.logInfo(
-      `Merging enabled scripts into a single "${scriptName}" bundle section (encoded: ${encoded})...`
+      `Merging enabled scripts into a single "${scriptName}" bundle section (mode: ${obfuscation})...`
     );
 
     const chunks: string[] = [];
@@ -2824,9 +2886,16 @@ export class ScriptsController {
     }
     mergedCode = this._formatScriptCode(mergedCode);
 
-    const finalCode = encoded
-      ? this._wrapEncodedRuby(mergedCode, scriptName)
-      : mergedCode;
+    let finalCode = mergedCode;
+    if (obfuscation === CompileObfuscation.ENCODED) {
+      finalCode = this._wrapEncodedRuby(mergedCode, scriptName);
+    } else if (obfuscation === CompileObfuscation.CUSTOM) {
+      finalCode = await this._runCustomObfuscator(
+        mergedCode,
+        customOptions?.customCommand ?? [],
+        customOptions?.cancellationToken
+      );
+    }
 
     const id = this._generateScriptId([]);
     return [
@@ -2839,6 +2908,148 @@ export class ScriptsController {
         }),
       ],
     ];
+  }
+
+  /**
+   * Executes an external custom obfuscation command on the merged Ruby source
+   * using temporary `${input}` and `${output}` files.
+   *
+   * Requires a trusted VS Code workspace to prevent untrusted repositories from
+   * executing arbitrary commands.
+   * @param mergedCode Merged Ruby source code.
+   * @param commandTemplate Command template array.
+   * @param cancellationToken Optional cancellation token.
+   * @returns Transformed Ruby code read from `${output}`.
+   */
+  private async _runCustomObfuscator(
+    mergedCode: string,
+    commandTemplate: readonly string[],
+    cancellationToken?: vscode.CancellationToken
+  ): Promise<string> {
+    if (!vscode.workspace.isTrusted) {
+      throw new Error(
+        'Custom obfuscation commands can only be executed in a trusted workspace.'
+      );
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rgss-obf-'));
+    const inputPath = path.join(tmpDir, 'input.rb');
+    const outputPath = path.join(tmpDir, 'output.rb');
+    const cwd =
+      this._config?.projectFolderPath?.fsPath || this._root.resourceUri.fsPath;
+
+    try {
+      fs.writeFileSync(inputPath, mergedCode, { encoding: 'utf8' });
+
+      const expanded = expandObfuscationCommand(commandTemplate, {
+        input: inputPath,
+        output: outputPath,
+        cwd,
+      });
+      const [bin, ...args] = expanded;
+
+      logger.logInfo(
+        `Running custom obfuscation command: "${bin}" with args: ${JSON.stringify(args)}`
+      );
+
+      await new Promise<void>((resolve, reject) => {
+        const child = cp.spawn(bin, args, {
+          cwd,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+
+        let stderr = '';
+        let stdout = '';
+        let settled = false;
+        let cancelled = false;
+
+        const finish = (err?: Error) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          clearTimeout(timer);
+          cancelDisposable?.dispose();
+          if (err) {
+            reject(err);
+          } else {
+            resolve();
+          }
+        };
+
+        const timer = setTimeout(() => {
+          child.kill();
+          finish(
+            new Error(
+              `Custom obfuscation command timed out after ${CUSTOM_OBFUSCATION_TIMEOUT_MS / 1000}s.`
+            )
+          );
+        }, CUSTOM_OBFUSCATION_TIMEOUT_MS);
+
+        const cancelDisposable = cancellationToken?.onCancellationRequested(
+          () => {
+            cancelled = true;
+            child.kill();
+            finish(new Error('Custom obfuscation command was cancelled.'));
+          }
+        );
+
+        child.stdout?.on('data', (chunk: Buffer) => {
+          stdout += chunk.toString('utf8');
+        });
+
+        child.stderr?.on('data', (chunk: Buffer) => {
+          stderr += chunk.toString('utf8');
+        });
+
+        child.once('error', (err: Error) => {
+          finish(
+            new Error(
+              `Failed to start custom obfuscation command "${bin}": ${err.message}`
+            )
+          );
+        });
+
+        child.once('close', (code: number | null) => {
+          if (cancelled) {
+            return;
+          }
+          if (stdout.trim().length > 0) {
+            logger.logInfo(`Custom obfuscator stdout:\n${stdout.trimEnd()}`);
+          }
+          if (code !== 0) {
+            if (stderr.trim().length > 0) {
+              logger.logError(`Custom obfuscator stderr:\n${stderr.trimEnd()}`);
+            }
+            finish(
+              new Error(`Custom obfuscation command exited with code ${code}.`)
+            );
+            return;
+          }
+          if (stderr.trim().length > 0) {
+            logger.logWarning(`Custom obfuscator stderr:\n${stderr.trimEnd()}`);
+          }
+          finish();
+        });
+      });
+
+      if (!fs.existsSync(outputPath)) {
+        throw new Error(
+          `Custom obfuscation command succeeded but did not create output file "${outputPath}".`
+        );
+      }
+
+      const transformed = fs.readFileSync(outputPath, { encoding: 'utf8' });
+      if (transformed.trim().length === 0) {
+        throw new Error(
+          'Custom obfuscation command produced an empty output file.'
+        );
+      }
+
+      return transformed;
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   }
 
   /**

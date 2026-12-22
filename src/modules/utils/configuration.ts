@@ -82,6 +82,7 @@ export const enum CompileObfuscation {
   NONE = 'none',
   MERGE = 'merge',
   ENCODED = 'encoded',
+  CUSTOM = 'custom',
 }
 
 /**
@@ -370,6 +371,17 @@ export class Configuration {
     return (
       this._getVSCodeConfig<string>('external.compileObfuscation') ??
       CompileObfuscation.NONE
+    );
+  }
+
+  /**
+   * Gets the custom external obfuscation command arguments array.
+   * @returns Custom command arguments array.
+   */
+  configCompileObfuscationCommand(): string[] {
+    return (
+      this._getVSCodeConfig<string[]>('external.compileObfuscationCommand') ??
+      []
     );
   }
 
@@ -844,6 +856,7 @@ export class Configuration {
       case CompileObfuscation.NONE:
       case CompileObfuscation.MERGE:
       case CompileObfuscation.ENCODED:
+      case CompileObfuscation.CUSTOM:
         return mode;
       default:
         return CompileObfuscation.NONE;

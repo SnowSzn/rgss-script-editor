@@ -72,6 +72,26 @@ export const BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED_DESC = l10n.t(
   'Merges and encodes all enabled scripts with a random XOR key + Zlib + Base64'
 );
 
+export const BUNDLE_CREATE_OBFUSCATED_OPT_CUSTOM = l10n.t(
+  'Custom (External Command)'
+);
+
+export const BUNDLE_CREATE_OBFUSCATED_OPT_CUSTOM_DESC = l10n.t(
+  'Merges all enabled scripts and transforms them with an external command'
+);
+
+export const BUNDLE_CREATE_OBFUSCATED_CUSTOM_PROMPT = l10n.t(
+  'Enter the external obfuscation command (placeholders: ${input}, ${output}, ${cwd})'
+);
+
+export const BUNDLE_CREATE_OBFUSCATED_CUSTOM_PLACEHOLDER = l10n.t(
+  'ruby .rgss-script-editor/compilation/compile_yarv.rb ${input} ${output}'
+);
+
+export const BUNDLE_OBFUSCATION_PROGRESS = l10n.t(
+  'Running custom obfuscation command...'
+);
+
 export const BUNDLE_CREATE_OBFUSCATED_WARNING = l10n.t(
   'This will merge all enabled scripts into a single script inside the bundle file. Folder hierarchy, script names, and separators will be removed, so the script tree cannot be reconstructed from the resulting bundle and runtime error backtraces will reference the merged script. Continue?'
 );

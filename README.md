@@ -23,6 +23,7 @@
 - [🏗️ Building & Distributing Your Game](#️-building--distributing-your-game)
   - [1. Compile Your Scripts](#1-compile-your-scripts)
   - [2. Obfuscation Modes (Optional)](#2-obfuscation-modes-optional)
+    - [Custom Obfuscation (External Command / MKXP-Z Bytecode)](#custom-obfuscation-external-command--mkxp-z-bytecode)
   - [3. Package Your Release Build](#3-package-your-release-build)
   - [4. Continue Developing](#4-continue-developing)
 - [🐞 Known Issues](#-known-issues)
@@ -156,8 +157,61 @@ You can configure `rgssScriptEditor.external.compileObfuscation` to control the 
 | `none` *(default)* | Multi-section bundle | Yes | Preserves folders, script names, and separators. |
 | `merge` | Single `Main` script | No | Concatenates all enabled scripts in order; removes folders, names, and separators. |
 | `encoded` | Single encoded `Main` script | No | Merges all enabled scripts and wraps them in a self-contained random-key XOR + Zlib + Base64 loader (compatible with RGSS1/2/3 and MKXP-Z with no Ruby gems). |
+| `custom` | Single transformed `Main` script | No | Merges all enabled scripts and runs them through an external command configured in `compileObfuscationCommand` (**trusted workspaces only**). |
 
-> **Warning:** Bundles created with `merge` or `encoded` cannot reconstruct your folder/script tree if re-extracted, and runtime error backtraces will reference `Main` instead of individual `.rb` files. Always keep your development `./Scripts/` folder (and Git repository) as your source of truth.
+> **Warning:** Bundles created with `merge`, `encoded`, or `custom` cannot reconstruct your folder/script tree if re-extracted, and runtime error backtraces will reference `Main` instead of individual `.rb` files. Always keep your development `./Scripts/` folder (and Git repository) as your source of truth.
+
+#### Custom Obfuscation (External Command / MKXP-Z Bytecode)
+
+The `custom` mode lets you plug any external script or tool into the compilation pipeline without adding Ruby gem dependencies to the extension:
+
+1. The extension merges all enabled scripts into a temporary `${input}` Ruby file and prepares a temporary `${output}` path.
+2. It executes `rgssScriptEditor.external.compileObfuscationCommand` (with `${input}`, `${output}`, and `${cwd}` replaced automatically).
+3. If the command exits with code `0`, the extension reads `${output}`, packages it as `Main` inside `Scripts.<ext>`, and deletes the temporary files.
+
+*(If you run **Create an Obfuscated Bundle File With Enabled Scripts → Custom** while `compileObfuscationCommand` is empty, VS Code will prompt you for a one-off command via an input box.)*
+
+**Recommended folder convention:** store your custom compilation scripts inside `./.rgss-script-editor/compilation/` so they live alongside the extension's other project files and are automatically excluded when you remove `./.rgss-script-editor/` from your release build.
+
+##### Example: Compiling to Ruby YARV Bytecode for MKXP-Z (XP / VX / VX Ace)
+
+Projects running on **MKXP-Z** (Ruby 3.x) can compile the merged script directly to Ruby YARV binary bytecode:
+
+1. **Match MKXP-Z's exact Ruby version:** `RubyVM::InstructionSequence.load_from_binary` requires the bytecode to be compiled with the **exact same Ruby `major.minor` version** embedded in your `mkxp-z` binary (for example, Ruby `3.1.x`).
+   - You can check your `mkxp-z` Ruby version by logging `puts RUBY_VERSION` in your game.
+   - Using a version manager such as `mise`, `rbenv`, or `asdf`, place a `.ruby-version` file in your project root (e.g. `3.1.0`) so `ruby` resolves to the matching version automatically—or point directly to the matching `ruby` binary path in `compileObfuscationCommand`.
+2. **Create `./.rgss-script-editor/compilation/compile_yarv.rb`:**
+
+```ruby
+input_path, output_path = ARGV
+
+source = File.read(input_path, encoding: 'UTF-8')
+iseq = RubyVM::InstructionSequence.compile(source, 'Main', 'Main', 1)
+binary = iseq.to_binary
+b64 = [binary].pack('m0')
+
+stub = <<~RUBY
+  RubyVM::InstructionSequence.load_from_binary("#{b64}".unpack1("m0")).eval
+RUBY
+
+File.write(output_path, stub, encoding: 'UTF-8')
+```
+
+3. **Configure `.vscode/settings.json`:**
+
+```json
+{
+  "rgssScriptEditor.external.compileObfuscation": "custom",
+  "rgssScriptEditor.external.compileObfuscationCommand": [
+    "ruby",
+    "${cwd}/.rgss-script-editor/compilation/compile_yarv.rb",
+    "${input}",
+    "${output}"
+  ]
+}
+```
+
+> **Note:** The extension only provides the `${input}` → `${output}` hook; you are responsible for ensuring your external tool outputs valid Ruby compatible with your target runtime (RGSS1/2/3 or MKXP-Z).
 
 ### 3. Package Your Release Build
 
@@ -167,8 +221,8 @@ To avoid disrupting your development setup, always assemble your release in a **
 2. Replace `Data/Scripts.<ext>` inside the **release folder** with your compiled bundle from `./.rgss-script-editor/dist/Scripts.<ext>`.
 3. Remove development-only files and folders from the **release folder**:
    - `./Scripts/` (loose `.rb` files and `load_order.txt`)
-   - `./.rgss-script-editor/` (backups, logs, and `dist/`)
-   - `.git/`, `.vscode/`, and any other editor/VCS metadata
+   - `./.rgss-script-editor/` (backups, logs, `dist/`, and any custom `compilation/` scripts)
+   - `.git/`, `.vscode/`, `.ruby-version`, and any other editor/VCS metadata
 4. *(Optional, RPG Maker encrypted archive)* If you want to pack assets into `Game.rgssad` / `Game.rgss2a` / `Game.rgss3a`, open the **release folder** in RPG Maker after step 2 and run **File -> Compress Game Data**.
 5. Launch the game directly from the **release folder** (`Game.exe` or `mkxp-z`) to confirm it starts cleanly without `./Scripts/`.
 
