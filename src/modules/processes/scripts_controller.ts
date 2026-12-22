@@ -2038,7 +2038,8 @@ export class ScriptsController {
       );
 
       // Increase the priority to keep the real order
-      info.position = info.position ? info.position + i : info.position;
+      info.position =
+        info.position !== undefined ? info.position + i : undefined;
 
       // Checks whether parent ref has not changed
       if (info.parent === section.parent) {
@@ -2162,7 +2163,8 @@ export class ScriptsController {
         }
 
         // Increase the priority to keep the clipboard order
-        info.position = info.position ? info.position + i : info.position;
+        info.position =
+          info.position !== undefined ? info.position + i : undefined;
 
         // Create parent section
         let sectionParent = this.sectionCreate(info, {
