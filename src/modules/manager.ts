@@ -559,8 +559,15 @@ export async function createBundleFile() {
  * The bundle file entries are created with the same order as the tree order.
  * @returns A promise
  */
-export async function createSelectedBundleFile() {
+export async function createSelectedBundleFile(section?: EditorSectionBase) {
   try {
+    // Gets the selected tree items from the tree view (or right-clicked section)
+    const selectedSections = resolveTargetSections(section);
+    if (selectedSections.length === 0) {
+      vscode.window.showErrorMessage(strings.BUNDLE_CREATE_SELECTED_INVALID);
+      return;
+    }
+
     // Gets the project folder
     const projectFolder = extensionConfig.projectFolderPath;
 
@@ -577,13 +584,6 @@ export async function createSelectedBundleFile() {
 
     // Processes the path to append the proper extension
     const bundleFilePath = extensionConfig.processExtension(destination);
-
-    // Gets the selected tree items from the tree view
-    const selectedSections = extensionUI.getTreeSelection();
-    if (!selectedSections) {
-      vscode.window.showErrorMessage(strings.BUNDLE_CREATE_SELECTED_INVALID);
-      return;
-    }
 
     // Create bundle file
     let response = await extensionScripts.createBundle(
@@ -987,7 +987,11 @@ export async function sectionCreate(section?: EditorSectionBase) {
  */
 export async function sectionDelete(section?: EditorSectionBase) {
   try {
-    let items = extensionUI.getTreeSelection() || (section ? [section] : []);
+    const items = resolveTargetSections(section);
+    if (items.length === 0) {
+      return;
+    }
+
     let option = await vscode.window.showQuickPick(
       [strings.DELETE_OPT_DELETE, strings.DELETE_OPT_CANCEL],
       {
@@ -1101,19 +1105,16 @@ export async function sectionMove(
  */
 export async function sectionCut(section?: EditorSectionBase) {
   try {
-    let items = extensionUI.getTreeSelection() || (section ? [section] : []);
+    const items = resolveTargetSections(section);
 
     // Checks validness
-    if (!items) {
+    if (items.length === 0) {
       return;
     }
 
-    // Creates mutable array
-    const itemsArray = Array.from(items);
-
-    // Perform the copy operation
+    // Perform the cut operation
     logger.logInfo(`Cutting: "${items}"`);
-    extensionScripts.sectionCut(itemsArray);
+    extensionScripts.sectionCut(items);
   } catch (error) {
     logger.logErrorUnknown(error);
     showBasicErrorMessage();
@@ -1128,19 +1129,16 @@ export async function sectionCut(section?: EditorSectionBase) {
  */
 export async function sectionCopy(section?: EditorSectionBase) {
   try {
-    let items = extensionUI.getTreeSelection() || (section ? [section] : []);
+    const items = resolveTargetSections(section);
 
     // Checks validness
-    if (!items) {
+    if (items.length === 0) {
       return;
     }
 
-    // Creates mutable array
-    const itemsArray = Array.from(items);
-
     // Perform the copy operation
     logger.logInfo(`Copying: "${items}"`);
-    extensionScripts.sectionCopy(itemsArray);
+    extensionScripts.sectionCopy(items);
   } catch (error) {
     logger.logErrorUnknown(error);
     showBasicErrorMessage();
@@ -1194,23 +1192,9 @@ export async function sectionToggleLoad(
     if (section instanceof Array) {
       toggleMatrix = section;
     } else {
-      // This is used to determine how this function is called.
-      // If there are more than one element selected in the tree, it is always for a batch of elements
-      // otherwise, toggle is probably done using the context menu with right click or a keybind.
-      // Section is undefined when using a keybind and ``selected`` only contains one element.
-      // section is only valid when right-clicking on a tree item on the tree view.
-      let selected = extensionUI.getTreeSelection();
-      let items =
-        selected && !section
-          ? selected
-          : selected && selected.length > 1
-          ? selected
-          : [section];
-
-      for (let item of items) {
-        if (item) {
-          toggleMatrix.push([item, !item.isLoaded()]);
-        }
+      const items = resolveTargetSections(section);
+      for (const item of items) {
+        toggleMatrix.push([item, !item.isLoaded()]);
       }
     }
 
@@ -1353,10 +1337,10 @@ export async function sectionToggleCollapse(
  */
 export async function sectionCopyAbsolutePath(section?: EditorSectionBase) {
   try {
-    let items = extensionUI.getTreeSelection() || (section ? [section] : []);
+    const items = resolveTargetSections(section);
 
     // Checks validness
-    if (!items) {
+    if (items.length === 0) {
       return;
     }
     logger.logInfo(`Copying absolute path from: "${items}"`);
@@ -1386,10 +1370,10 @@ export async function sectionCopyAbsolutePath(section?: EditorSectionBase) {
  */
 export async function sectionCopyRelativePath(section?: EditorSectionBase) {
   try {
-    let items = extensionUI.getTreeSelection() || (section ? [section] : []);
+    const items = resolveTargetSections(section);
 
     // Checks validness
-    if (!items) {
+    if (items.length === 0) {
       return;
     }
     logger.logInfo(`Copying relative path from: "${items}"`);
@@ -1725,6 +1709,32 @@ function restoreCollapsedFolders(): void {
  */
 function updateAllFoldersCollapsedContext(): void {
   context.setAllFoldersCollapsed(extensionScripts.areAllFoldersCollapsed());
+}
+
+/**
+ * Resolves the target tree sections for multi-item actions (delete, cut, copy,
+ * toggle load, copy paths, and selected bundle creation).
+ *
+ * - If a context-menu item (`section`) is provided and belongs to the current tree selection,
+ *   returns the full selection so multi-select batch actions work naturally.
+ * - If a context-menu item (`section`) is provided and is NOT in the current selection
+ *   (including when the selection is empty), returns only `[section]`.
+ * - If no context-menu item is provided (e.g. keybinding or Command Palette),
+ *   returns the current selection.
+ * @param section Optional section passed by a VS Code context-menu invocation.
+ * @returns Resolved array of target sections (may be empty).
+ */
+function resolveTargetSections(
+  section?: EditorSectionBase
+): EditorSectionBase[] {
+  const selected = extensionUI.getTreeSelection() ?? [];
+  if (section) {
+    if (selected.length > 0 && selected.includes(section)) {
+      return Array.from(selected);
+    }
+    return [section];
+  }
+  return Array.from(selected);
 }
 
 /**

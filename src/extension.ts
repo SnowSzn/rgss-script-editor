@@ -123,8 +123,8 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand(
       'rgss-script-editor.createSelectedBundleFile',
-      () => {
-        manager.createSelectedBundleFile();
+      (what) => {
+        manager.createSelectedBundleFile(what);
       }
     )
   );
