@@ -3,7 +3,7 @@ import * as context from './context/vscode_context';
 import * as workspaceState from './context/workspace_state';
 import * as strings from './utils/strings';
 import { FileSystemWatcher } from './utils/filewatcher';
-import { Configuration } from './utils/configuration';
+import { CompileObfuscation, Configuration } from './utils/configuration';
 import { logger } from './utils/logger';
 import { openFolder } from './processes/open_folder';
 import { GameplayController } from './processes/gameplay_controller';
@@ -608,6 +608,94 @@ export async function createSelectedBundleFile() {
 }
 
 /**
+ * Creates an obfuscated single-script bundle file from enabled scripts
+ * at a user-selected destination path, after choosing the obfuscation mode
+ * and confirming the warning dialog.
+ * @returns A promise
+ */
+export async function createObfuscatedBundleFile() {
+  try {
+    // Let the user choose the obfuscation mode
+    const modePick = await vscode.window.showQuickPick(
+      [
+        {
+          label: strings.BUNDLE_CREATE_OBFUSCATED_OPT_MERGE,
+          description: strings.BUNDLE_CREATE_OBFUSCATED_OPT_MERGE_DESC,
+          mode: CompileObfuscation.MERGE,
+        },
+        {
+          label: strings.BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED,
+          description: strings.BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED_DESC,
+          mode: CompileObfuscation.ENCODED,
+        },
+      ],
+      {
+        placeHolder: strings.BUNDLE_CREATE_OBFUSCATED_PLACEHOLDER,
+        canPickMany: false,
+      }
+    );
+    if (!modePick) {
+      return;
+    }
+
+    // Ask the user to confirm since obfuscation removes reconstructible tree structure
+    const confirmation = await vscode.window.showWarningMessage(
+      strings.BUNDLE_CREATE_OBFUSCATED_WARNING,
+      { modal: true },
+      strings.BUNDLE_CREATE_OBFUSCATED_CONFIRM
+    );
+    if (confirmation !== strings.BUNDLE_CREATE_OBFUSCATED_CONFIRM) {
+      return;
+    }
+
+    // Gets the project folder
+    const projectFolder = extensionConfig.projectFolderPath;
+
+    // Gets destination file path
+    const destination = await vscode.window.showSaveDialog({
+      defaultUri: projectFolder,
+    });
+
+    // User cancelled save dialog
+    if (!destination) {
+      logger.logInfo('Obfuscated bundle creation cancelled by the user.');
+      return;
+    }
+
+    // Processes the path to append the proper extension
+    const bundleFilePath = extensionConfig.processExtension(destination);
+
+    // Collect enabled sections in tree order and create obfuscated bundle
+    const loadedSections = extensionScripts.root.filterChildren(
+      (section) => section.isLoaded(),
+      true
+    );
+
+    const response = await extensionScripts.createBundle(
+      loadedSections,
+      bundleFilePath,
+      { obfuscation: modePick.mode }
+    );
+
+    if (response === ScriptsController.BUNDLE_CREATED) {
+      logger.logInfo(
+        `Obfuscated bundle file (${modePick.mode}) created successfully at: "${bundleFilePath.fsPath}"`
+      );
+      vscode.window.showInformationMessage(
+        strings.BUNDLE_CREATE_OBFUSCATED_SUCCESS
+      );
+    } else {
+      logger.logError(
+        `Obfuscated bundle file creation reported an unknown code!`
+      );
+    }
+  } catch (error) {
+    logger.logErrorUnknown(error);
+    showBasicErrorMessage();
+  }
+}
+
+/**
  * Automatically creates a compiled bundle file from enabled tree items
  * @returns A promise
  */
@@ -626,18 +714,20 @@ export async function compileBundleFile() {
       return;
     }
 
-    // Create bundle file
+    // Create bundle file using the configured obfuscation mode
+    const obfuscation = extensionConfig.determineCompileObfuscation();
     const loadedSections = extensionScripts.root.filterChildren(
       (section) => section.isLoaded(),
       true
     );
     let response = await extensionScripts.createBundle(
       loadedSections,
-      destination
+      destination,
+      { obfuscation }
     );
     if (response === ScriptsController.BUNDLE_CREATED) {
       logger.logInfo(
-        `Bundle file compiled successfully at: "${destination.fsPath}"`
+        `Bundle file compiled successfully (obfuscation: ${obfuscation}) at: "${destination.fsPath}"`
       );
       vscode.window.showInformationMessage(strings.COMPILE_SCRIPT_SUCCESS);
     } else {

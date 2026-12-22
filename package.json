@@ -98,6 +98,12 @@
         "icon": "$(package)"
       },
       {
+        "command": "rgss-script-editor.createObfuscatedBundleFile",
+        "title": "%command.createObfuscatedBundleFile.title%",
+        "category": "RGSS Script Editor",
+        "icon": "$(package)"
+      },
+      {
         "command": "rgss-script-editor.compileBundleFile",
         "title": "%command.compileBundleFile.title%",
         "category": "RGSS Script Editor",
@@ -337,6 +343,22 @@
             "default": "./.rgss-script-editor/dist",
             "description": "%configuration.external.scriptsCompileFolder.description%",
             "order": 45
+          },
+          "rgssScriptEditor.external.compileObfuscation": {
+            "type": "string",
+            "enum": [
+              "none",
+              "merge",
+              "encoded"
+            ],
+            "enumDescriptions": [
+              "%configuration.external.compileObfuscation.enumDescriptionNone%",
+              "%configuration.external.compileObfuscation.enumDescriptionMerge%",
+              "%configuration.external.compileObfuscation.enumDescriptionEncoded%"
+            ],
+            "default": "none",
+            "markdownDescription": "%configuration.external.compileObfuscation.description%",
+            "order": 46
           },
           "rgssScriptEditor.gameplay.gameExecutablePath": {
             "type": "string",
@@ -619,6 +641,11 @@
         },
         {
           "command": "rgss-script-editor.createSelectedBundleFile",
+          "when": "view == rgss-script-editor.editorView",
+          "group": "4"
+        },
+        {
+          "command": "rgss-script-editor.createObfuscatedBundleFile",
           "when": "view == rgss-script-editor.editorView",
           "group": "4"
         },

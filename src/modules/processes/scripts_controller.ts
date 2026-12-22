@@ -7,7 +7,7 @@ import * as vscode from 'vscode';
 import * as fileutils from '../utils/fileutils';
 import * as strings from '../utils/strings';
 import { TextDecoder } from 'util';
-import { Configuration } from '../utils/configuration';
+import { CompileObfuscation, Configuration } from '../utils/configuration';
 import { logger } from '../utils/logger';
 
 /**
@@ -37,6 +37,37 @@ export const enum ControllerEditorMode {
   MERGE = 1,
   MOVE,
 }
+
+/**
+ * Options for creating an RPG Maker script bundle file.
+ */
+export type ControllerBundleOptions = {
+  /**
+   * Obfuscation mode applied to the generated bundle.
+   * Defaults to {@link CompileObfuscation.NONE}.
+   */
+  obfuscation?: CompileObfuscation;
+
+  /**
+   * Section name used for the single entry when merging or encoding scripts.
+   */
+  mergedScriptName?: string;
+};
+
+/**
+ * Default section name used when creating a merged single-script bundle.
+ */
+const MERGED_BUNDLE_SCRIPT_NAME = 'Main';
+
+/**
+ * Matches a Ruby magic encoding comment line (e.g. `# encoding: utf-8` or `# coding: utf-8`).
+ */
+const RUBY_ENCODING_COMMENT_REGEXP = /^#\s*(?:en)?coding\s*[:=]\s*[\w-]+\s*$/i;
+
+/**
+ * Matches a standalone Ruby `__END__` marker line.
+ */
+const RUBY_END_MARKER_REGEXP = /^__END__\r?$/m;
 
 /**
  * Controller create options type.
@@ -1355,7 +1386,9 @@ export class ScriptsController {
    * @param state Target collapsible state (`Collapsed` or `Expanded`).
    * @returns Number of folders updated.
    */
-  setAllFoldersCollapsibleState(state: vscode.TreeItemCollapsibleState): number {
+  setAllFoldersCollapsibleState(
+    state: vscode.TreeItemCollapsibleState
+  ): number {
     let count = 0;
     for (const section of this._root.nestedChildren()) {
       if (section.isType(EditorSectionType.Folder)) {
@@ -1594,42 +1627,23 @@ export class ScriptsController {
    */
   async createBundle(
     sections: readonly EditorSectionBase[],
-    destination: vscode.Uri
+    destination: vscode.Uri,
+    options?: ControllerBundleOptions
   ): Promise<number> {
     logger.logInfo('Creating bundle file...');
     logger.logInfo(`Destination path: "${destination.fsPath}"`);
 
-    // Prepares RPG Maker bundle
-    let usedIds: number[] = [];
-    let bundle: any[][] = [];
-
-    // Creation loop
-    sections.forEach((section, index) => {
-      // Initializes the ID for a new section
-      let id = this._generateScriptId(usedIds);
-
-      // Determines RPG Maker script section name
-      let name = this._root.relative(section.resourceUri);
-
-      // Formats the code based on the editor section
-      let code = section.isType(EditorSectionType.Script)
-        ? fs.readFileSync(section.resourceUri.fsPath, { encoding: 'utf8' })
-        : section.isType(EditorSectionType.Folder)
-          ? EDITOR_SECTION_FOLDER_CONTENTS
-          : '';
-
-      // Creates a new bundle section
-      bundle[index] = [];
-      bundle[index][0] = id;
-      bundle[index][1] = name;
-      bundle[index][2] = zlib.deflateSync(code, {
-        level: zlib.constants.Z_BEST_COMPRESSION,
-        finishFlush: zlib.constants.Z_FINISH,
-      });
-
-      // Remembers the recently-used unique ID
-      usedIds.push(id);
-    });
+    // Prepares RPG Maker bundle according to the requested obfuscation level
+    const obfuscation = options?.obfuscation ?? CompileObfuscation.NONE;
+    const scriptName = options?.mergedScriptName ?? MERGED_BUNDLE_SCRIPT_NAME;
+    const bundle: any[][] =
+      obfuscation === CompileObfuscation.NONE
+        ? this._buildStandardBundle(sections)
+        : this._buildMergedBundle(
+            sections,
+            scriptName,
+            obfuscation === CompileObfuscation.ENCODED
+          );
 
     // Marshalizes the bundle file contents
     let bundleMarshalized = marshal.dump(bundle, {
@@ -2708,6 +2722,164 @@ export class ScriptsController {
       output[i][2] = zlib.inflateSync(bundleMarshalized[i][2]).toString('utf8');
     }
     return output;
+  }
+
+  /**
+   * Builds a standard multi-section RPG Maker bundle preserving tree hierarchy.
+   * @param sections List of editor sections.
+   * @returns Unserialized RPG Maker bundle array.
+   */
+  private _buildStandardBundle(
+    sections: readonly EditorSectionBase[]
+  ): any[][] {
+    const usedIds: number[] = [];
+    const bundle: any[][] = [];
+
+    sections.forEach((section, index) => {
+      const id = this._generateScriptId(usedIds);
+      const name = this._root.relative(section.resourceUri);
+      const code = section.isType(EditorSectionType.Script)
+        ? fs.readFileSync(section.resourceUri.fsPath, { encoding: 'utf8' })
+        : section.isType(EditorSectionType.Folder)
+          ? EDITOR_SECTION_FOLDER_CONTENTS
+          : '';
+
+      bundle[index] = [
+        id,
+        name,
+        zlib.deflateSync(code, {
+          level: zlib.constants.Z_BEST_COMPRESSION,
+          finishFlush: zlib.constants.Z_FINISH,
+        }),
+      ];
+
+      usedIds.push(id);
+    });
+
+    return bundle;
+  }
+
+  /**
+   * Builds a single-entry RPG Maker bundle by concatenating all script sections in order.
+   *
+   * Folders and separators are omitted, UTF-8 BOMs and per-file magic encoding comments
+   * are stripped, and any standalone `__END__` section in an individual script is truncated
+   * so it does not swallow subsequent scripts.
+   *
+   * When `encoded` is true, the merged source is further compressed and XOR-encoded with a
+   * random 32-byte key into a self-contained Ruby loader stub compatible with RGSS1/2/3 and MKXP-Z.
+   * @param sections List of editor sections.
+   * @param scriptName Section name for the single merged entry.
+   * @param encoded Whether to wrap the merged code in an XOR/Zlib/Base64 decoder stub.
+   * @returns Single-entry unserialized RPG Maker bundle array.
+   */
+  private _buildMergedBundle(
+    sections: readonly EditorSectionBase[],
+    scriptName: string,
+    encoded: boolean
+  ): any[][] {
+    logger.logInfo(
+      `Merging enabled scripts into a single "${scriptName}" bundle section (encoded: ${encoded})...`
+    );
+
+    const chunks: string[] = [];
+    for (const section of sections) {
+      if (!section.isType(EditorSectionType.Script)) {
+        continue;
+      }
+
+      let code = fs.readFileSync(section.resourceUri.fsPath, {
+        encoding: 'utf8',
+      });
+
+      // Strip UTF-8 BOM if present so concatenation never introduces mid-file syntax errors
+      if (code.charCodeAt(0) === 0xfeff) {
+        code = code.slice(1);
+      }
+
+      // Truncate at standalone __END__ marker so subsequent scripts are still evaluated
+      const endMatch = RUBY_END_MARKER_REGEXP.exec(code);
+      if (endMatch) {
+        code = code.slice(0, endMatch.index);
+      }
+
+      // Strip leading Ruby magic encoding comment lines from individual files
+      const lines = code.split(/\r?\n/);
+      while (
+        lines.length > 0 &&
+        RUBY_ENCODING_COMMENT_REGEXP.test(lines[0].trim())
+      ) {
+        lines.shift();
+      }
+      code = lines.join('\n').trimEnd();
+
+      if (code.length > 0) {
+        chunks.push(code);
+      }
+    }
+
+    let mergedCode = chunks.join('\n\n');
+    if (mergedCode.length > 0) {
+      mergedCode += '\n';
+    }
+    mergedCode = this._formatScriptCode(mergedCode);
+
+    const finalCode = encoded
+      ? this._wrapEncodedRuby(mergedCode, scriptName)
+      : mergedCode;
+
+    const id = this._generateScriptId([]);
+    return [
+      [
+        id,
+        scriptName,
+        zlib.deflateSync(finalCode, {
+          level: zlib.constants.Z_BEST_COMPRESSION,
+          finishFlush: zlib.constants.Z_FINISH,
+        }),
+      ],
+    ];
+  }
+
+  /**
+   * Compresses and XOR-encodes Ruby source code with a random 32-byte key into a
+   * self-contained decoder stub compatible with Ruby 1.8 (RGSS1/2), 1.9 (RGSS3), and 3.x (MKXP-Z).
+   * @param code Merged Ruby source code.
+   * @param scriptName Virtual script name passed to `eval`.
+   * @returns Self-contained Ruby stub string.
+   */
+  private _wrapEncodedRuby(code: string, scriptName: string): string {
+    const key = crypto.randomBytes(32);
+    const compressed = zlib.deflateSync(Buffer.from(code, 'utf8'), {
+      level: zlib.constants.Z_BEST_COMPRESSION,
+      finishFlush: zlib.constants.Z_FINISH,
+    });
+
+    const xored = Buffer.allocUnsafe(compressed.length);
+    for (let i = 0; i < compressed.length; i++) {
+      xored[i] = compressed[i] ^ key[i % key.length];
+    }
+
+    const keyB64 = key.toString('base64');
+    const dataB64 = xored.toString('base64');
+    const safeName = JSON.stringify(scriptName);
+
+    return [
+      'eval(proc {',
+      `  _k = "${keyB64}".unpack("m")[0].unpack("C*")`,
+      `  _d = "${dataB64}".unpack("m")[0].unpack("C*")`,
+      '  _l = _k.length',
+      '  _i = 0',
+      '  while _i < _d.length',
+      '    _d[_i] ^= _k[_i % _l]',
+      '    _i += 1',
+      '  end',
+      '  _s = Zlib::Inflate.inflate(_d.pack("C*"))',
+      '  _s.force_encoding("UTF-8") if _s.respond_to?(:force_encoding)',
+      '  _s',
+      `}.call, TOPLEVEL_BINDING, ${safeName}, 1)`,
+      '',
+    ].join('\n');
   }
 
   /**

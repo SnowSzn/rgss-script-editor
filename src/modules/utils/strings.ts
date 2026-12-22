@@ -52,6 +52,36 @@ export const BUNDLE_CREATE_SELECTED_SUCCESS = l10n.t(
   'The bundle file was created successfully!'
 );
 
+export const BUNDLE_CREATE_OBFUSCATED_PLACEHOLDER = l10n.t(
+  'Choose the obfuscation mode for the bundle file...'
+);
+
+export const BUNDLE_CREATE_OBFUSCATED_OPT_MERGE = l10n.t(
+  'Merge (Single Script)'
+);
+
+export const BUNDLE_CREATE_OBFUSCATED_OPT_MERGE_DESC = l10n.t(
+  'Merges all enabled scripts into a single readable Main script'
+);
+
+export const BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED = l10n.t(
+  'Encoded (Merge + XOR/Zlib)'
+);
+
+export const BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED_DESC = l10n.t(
+  'Merges and encodes all enabled scripts with a random XOR key + Zlib + Base64'
+);
+
+export const BUNDLE_CREATE_OBFUSCATED_WARNING = l10n.t(
+  'This will merge all enabled scripts into a single script inside the bundle file. Folder hierarchy, script names, and separators will be removed, so the script tree cannot be reconstructed from the resulting bundle and runtime error backtraces will reference the merged script. Continue?'
+);
+
+export const BUNDLE_CREATE_OBFUSCATED_CONFIRM = l10n.t('Continue');
+
+export const BUNDLE_CREATE_OBFUSCATED_SUCCESS = l10n.t(
+  'The obfuscated bundle file was created successfully!'
+);
+
 export const COMPILE_SCRIPT_SUCCESS = l10n.t(
   'Scripts were compiled successfully!'
 );

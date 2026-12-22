@@ -129,6 +129,16 @@ export function activate(context: vscode.ExtensionContext) {
     )
   );
 
+  // Create obfuscated bundle file from enabled scripts
+  context.subscriptions.push(
+    vscode.commands.registerCommand(
+      'rgss-script-editor.createObfuscatedBundleFile',
+      () => {
+        manager.createObfuscatedBundleFile();
+      }
+    )
+  );
+
   // Compile bundle file from enabled scripts
   context.subscriptions.push(
     vscode.commands.registerCommand(

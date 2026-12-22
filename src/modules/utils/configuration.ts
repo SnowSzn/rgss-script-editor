@@ -76,6 +76,15 @@ export const enum NameValidation {
 }
 
 /**
+ * Enum of bundle compilation obfuscation modes.
+ */
+export const enum CompileObfuscation {
+  NONE = 'none',
+  MERGE = 'merge',
+  ENCODED = 'encoded',
+}
+
+/**
  * Enum of valid RGSS versions.
  */
 const enum RGSSVersion {
@@ -351,6 +360,17 @@ export class Configuration {
    */
   configScriptsCompileFolder(): string {
     return this._getVSCodeConfig<string>('external.scriptsCompileFolder')!;
+  }
+
+  /**
+   * Gets the configured obfuscation mode for compiled script bundles.
+   * @returns Compile obfuscation mode string.
+   */
+  configCompileObfuscation(): string {
+    return (
+      this._getVSCodeConfig<string>('external.compileObfuscation') ??
+      CompileObfuscation.NONE
+    );
   }
 
   /**
@@ -811,6 +831,22 @@ export class Configuration {
 
       default:
         return true;
+    }
+  }
+
+  /**
+   * Determines the obfuscation mode for compiled script bundles.
+   * @returns Compile obfuscation mode.
+   */
+  determineCompileObfuscation(): CompileObfuscation {
+    const mode = this.configCompileObfuscation();
+    switch (mode) {
+      case CompileObfuscation.NONE:
+      case CompileObfuscation.MERGE:
+      case CompileObfuscation.ENCODED:
+        return mode;
+      default:
+        return CompileObfuscation.NONE;
     }
   }
 
