@@ -20,6 +20,11 @@
   - [2. Extract Scripts](#2-extract-scripts)
   - [3. Use the Script Editor View](#3-use-the-script-editor-view)
   - [4. Run Your Game](#4-run-your-game)
+- [🏗️ Building & Distributing Your Game](#️-building--distributing-your-game)
+  - [1. Compile Your Scripts](#1-compile-your-scripts)
+  - [2. Obfuscation Modes (Optional)](#2-obfuscation-modes-optional)
+  - [3. Package Your Release Build](#3-package-your-release-build)
+  - [4. Continue Developing](#4-continue-developing)
 - [🐞 Known Issues](#-known-issues)
   - [\[SyntaxError\] Invalid Multibyte char (US-ASCII)](#syntaxerror-invalid-multibyte-char-us-ascii)
   - [\[LoadError\] no such file to load -- \[Errno::EINVAL\] Invalid argument](#loaderror-no-such-file-to-load----errnoeinval-invalid-argument)
@@ -69,6 +74,8 @@
   - You can check if Wine is installed in your system with: `wine --version`
   - **IMPORTANT: If you use MKXP-Z for Linux you won't need to install Wine.**
     - Wine is only required for RPG Maker Windows executables.
+    - Leave `rgssScriptEditor.gameplay.useWine` empty (`""`) to launch native Linux executables directly.
+    - To see console output (`stdout`/`stderr`) in MKXP-Z, set `rgssScriptEditor.gameplay.launchMode` to `integrated` (VS Code terminal) or `external` (OS terminal).
   - You can also use any other Wine fork with this extension.
 
 ### macOS
@@ -117,7 +124,57 @@ If an item checkbox is not checked it won't be loaded when the game is executed.
 
 ### 4. Run Your Game
 
-Press `F12` or use the button in the UI to launch your game. You can customize arguments and execution behavior (e.g., restart running instances) via the extension settings.
+Press `F12` or use the button in the UI to launch your game. Via the extension settings you can customize:
+
+- **Launch mode** (`rgssScriptEditor.gameplay.launchMode`): `direct` (no terminal), `integrated` (VS Code integrated terminal, recommended for MKXP-Z logs), or `external` (external OS terminal with built-in presets or a custom command).
+- **Arguments**: `editorTestMode` and `nativeConsole` checkboxes are automatically combined with any extra `customArguments`.
+- **Execution behavior** (`runGameBehavior`): skip with a warning, restart running instances, or allow multiple instances.
+
+## 🏗️ Building & Distributing Your Game
+
+During development, your project's `Data/Scripts.<ext>` contains only the extension's **Script Loader**, which dynamically loads loose `.rb` files from `./Scripts` according to `load_order.txt`.
+
+When creating a distributable build of your game, you should compile all enabled scripts back into a standard RPG Maker bundle (`Scripts.rxdata`, `Scripts.rvdata`, or `Scripts.rvdata2`) so players do not need loose `.rb` files or the Script Loader.
+
+### 1. Compile Your Scripts
+
+Press `Ctrl+F5` or run **RGSS Script Editor: Compile Enabled Scripts** from the Command Palette.
+
+This packages all enabled scripts (in tree order) into `rgssScriptEditor.external.scriptsCompileFolder` (default: `./.rgss-script-editor/dist/Scripts.<ext>`).
+
+Alternatively, from the tree view's `...` menu or Command Palette you can save directly to any custom path using:
+
+- **Create a Bundle File With Enabled Sections**: exports a standard multi-section bundle.
+- **Create an Obfuscated Bundle File With Enabled Scripts**: lets you pick an obfuscation mode, confirms the trade-offs, and opens a Save Dialog.
+
+### 2. Obfuscation Modes (Optional)
+
+You can configure `rgssScriptEditor.external.compileObfuscation` to control the output format of **Compile Enabled Scripts** (`Ctrl+F5`):
+
+| Mode | Output | Reconstructible Tree | Notes |
+| --- | --- | --- | --- |
+| `none` *(default)* | Multi-section bundle | Yes | Preserves folders, script names, and separators. |
+| `merge` | Single `Main` script | No | Concatenates all enabled scripts in order; removes folders, names, and separators. |
+| `encoded` | Single encoded `Main` script | No | Merges all enabled scripts and wraps them in a self-contained random-key XOR + Zlib + Base64 loader (compatible with RGSS1/2/3 and MKXP-Z with no Ruby gems). |
+
+> **Warning:** Bundles created with `merge` or `encoded` cannot reconstruct your folder/script tree if re-extracted, and runtime error backtraces will reference `Main` instead of individual `.rb` files. Always keep your development `./Scripts/` folder (and Git repository) as your source of truth.
+
+### 3. Package Your Release Build
+
+To avoid disrupting your development setup, always assemble your release in a **separate copy** of your project:
+
+1. Copy your project to a dedicated release folder (e.g. `MyGame-Release/`).
+2. Replace `Data/Scripts.<ext>` inside the **release folder** with your compiled bundle from `./.rgss-script-editor/dist/Scripts.<ext>`.
+3. Remove development-only files and folders from the **release folder**:
+   - `./Scripts/` (loose `.rb` files and `load_order.txt`)
+   - `./.rgss-script-editor/` (backups, logs, and `dist/`)
+   - `.git/`, `.vscode/`, and any other editor/VCS metadata
+4. *(Optional, RPG Maker encrypted archive)* If you want to pack assets into `Game.rgssad` / `Game.rgss2a` / `Game.rgss3a`, open the **release folder** in RPG Maker after step 2 and run **File -> Compress Game Data**.
+5. Launch the game directly from the **release folder** (`Game.exe` or `mkxp-z`) to confirm it starts cleanly without `./Scripts/`.
+
+### 4. Continue Developing
+
+Because you performed the replacement in a separate release copy, your original development folder still has the **Script Loader** in `Data/Scripts.<ext>` and your `./Scripts/` folder untouched—so you can keep editing immediately without re-extracting anything.
 
 ## 🐞 Known Issues
 
