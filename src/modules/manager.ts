@@ -294,6 +294,10 @@ export async function openProjectFolder() {
  */
 export async function extractScripts() {
   try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
     // Extracts all scripts
     let extractionResponse = await extensionScripts.extractScripts();
 
@@ -380,6 +384,10 @@ export async function importScripts() {
  */
 export async function openLoadOrderFile() {
   try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
     let loadOrderFile = extensionScripts.loadOrderFilePath;
     if (loadOrderFile) {
       vscode.commands.executeCommand('vscode.open', loadOrderFile);
@@ -396,6 +404,10 @@ export async function openLoadOrderFile() {
  */
 export async function createScriptLoader() {
   try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
     let extractedResponse = await extensionScripts.checkScripts();
     if (extractedResponse === ScriptsController.SCRIPTS_NOT_EXTRACTED) {
       logger.logError(
@@ -434,6 +446,10 @@ export async function createScriptLoader() {
  */
 export async function createBackUpBundleFile() {
   try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
     // Gets the backup file path
     const backUpFilePath = extensionConfig.processBackupFilePath(
       Configuration.BACKUP_SCRIPTS_FILE_NAME
@@ -478,6 +494,10 @@ export async function createBackUpBundleFile() {
  */
 export async function createBackUpLoadOrder() {
   try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
     // Gets the backup file path
     const backUpFilePath = extensionConfig.processLoadOrderBackupFilePath(
       Configuration.BACKUP_LOAD_ORDER_FILE_NAME
@@ -511,6 +531,10 @@ export async function createBackUpLoadOrder() {
  */
 export async function createBundleFile() {
   try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
     // Gets the project folder
     const projectFolder = extensionConfig.projectFolderPath;
 
@@ -561,6 +585,10 @@ export async function createBundleFile() {
  */
 export async function createSelectedBundleFile(section?: EditorSectionBase) {
   try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
     // Gets the selected tree items from the tree view (or right-clicked section)
     const selectedSections = resolveTargetSections(section);
     if (selectedSections.length === 0) {
@@ -616,6 +644,10 @@ export async function createSelectedBundleFile(section?: EditorSectionBase) {
  */
 export async function createObfuscatedBundleFile() {
   try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
     // Let the user choose the obfuscation mode
     const modePick = await vscode.window.showQuickPick(
       [
@@ -738,6 +770,10 @@ export async function createObfuscatedBundleFile() {
  */
 export async function compileBundleFile() {
   try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
     logger.logInfo('Compiling scripts...');
 
     // Creates destination path
@@ -801,6 +837,10 @@ export async function compileBundleFile() {
  */
 export async function runGame() {
   try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
     const sessionId = await extensionGameplay.runGame();
     if (sessionId === undefined) {
       vscode.window.showWarningMessage(strings.RUN_GAME_ALREADY_RUNNING);
@@ -1534,19 +1574,12 @@ export async function onDidChangeConfiguration(
     // Restarts extension if the scripts folder path is changed
     await restart();
   } else if (
-    event.affectsConfiguration('rgssScriptEditor.external.gameLogFileFolder')
+    extensionConfig.isValid() &&
+    (event.affectsConfiguration('rgssScriptEditor.external.gameLogFileFolder') ||
+      event.affectsConfiguration('rgssScriptEditor.external.preloadFolder') ||
+      event.affectsConfiguration('rgssScriptEditor.gameplay.gameLoaderLogging'))
   ) {
-    // Re-creates the script loader if user changes the game log folder path
-    await createScriptLoader();
-  } else if (
-    event.affectsConfiguration('rgssScriptEditor.external.preloadFolder')
-  ) {
-    // Re-creates the script loader if user changes the preload folder path
-    await createScriptLoader();
-  } else if (
-    event.affectsConfiguration('rgssScriptEditor.gameplay.gameLoaderLogging')
-  ) {
-    // Re-creates the script loader if user enables/disables loader logging
+    // Re-creates the script loader only when an RPG Maker project is active
     await createScriptLoader();
   }
 }
