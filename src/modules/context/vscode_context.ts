@@ -23,3 +23,15 @@ export function setExtractedScripts(contextState: boolean) {
     contextState
   );
 }
+
+/**
+ * Sets whether all folders in the script tree are currently collapsed.
+ * @param collapsed True when all folders are collapsed.
+ */
+export function setAllFoldersCollapsed(collapsed: boolean) {
+  vscode.commands.executeCommand(
+    'setContext',
+    'rgss-script-editor.allFoldersCollapsed',
+    collapsed
+  );
+}

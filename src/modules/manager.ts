@@ -164,6 +164,7 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
     // Update scripts controller and restore persisted collapsed folders
     await extensionScripts.update(extensionConfig);
     restoreCollapsedFolders();
+    updateAllFoldersCollapsedContext();
 
     // Update scripts filewatcher
     await extensionScriptsWatcher.update(
@@ -254,6 +255,7 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
     // Updates extension context
     context.setOpenedProjectFolder(false);
     context.setExtractedScripts(false);
+    context.setAllFoldersCollapsed(false);
 
     // Resets all UI elements
     extensionUI.reset();
@@ -1106,26 +1108,85 @@ export async function refreshTree() {
 }
 
 /**
- * Toggles the collapsible status of the given editor section
+ * Collapses all folders in the script tree and persists the updated state.
+ */
+export async function collapseAllTree() {
+  try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
+    const updated = extensionScripts.setAllFoldersCollapsibleState(
+      EditorSectionBase.Collapsible.Collapsed
+    );
+    if (updated === 0) {
+      return;
+    }
+
+    extensionUI.refreshCollapseState();
+    await saveCollapsedFolders();
+    updateAllFoldersCollapsedContext();
+    logger.logInfo(`Collapsed all folders (${updated}).`);
+  } catch (error) {
+    logger.logErrorUnknown(error);
+    showBasicErrorMessage();
+  }
+}
+
+/**
+ * Expands all folders in the script tree and persists the updated state.
+ */
+export async function expandAllTree() {
+  try {
+    if (!extensionConfig.isValid()) {
+      return;
+    }
+
+    const updated = extensionScripts.setAllFoldersCollapsibleState(
+      EditorSectionBase.Collapsible.Expanded
+    );
+    if (updated === 0) {
+      return;
+    }
+
+    extensionUI.refreshCollapseState();
+    await saveCollapsedFolders();
+    updateAllFoldersCollapsedContext();
+    logger.logInfo(`Expanded all folders (${updated}).`);
+  } catch (error) {
+    logger.logErrorUnknown(error);
+    showBasicErrorMessage();
+  }
+}
+
+/**
+ * Toggles or sets the collapsible status of the given editor section.
  *
  * It is assumed that the given editor section is collapsible.
  * @param section Editor section
+ * @param state Optional explicit target collapsible state.
  * @returns A promise
  */
-export async function sectionToggleCollapse(section?: EditorSectionBase) {
+export async function sectionToggleCollapse(
+  section?: EditorSectionBase,
+  state?: vscode.TreeItemCollapsibleState
+) {
   try {
     if (!section) {
       return;
     }
 
-    // Determines the collapsible state
-    let collapsibleState = section.isCollapsed()
-      ? EditorSectionBase.Collapsible.Expanded
-      : EditorSectionBase.Collapsible.Collapsed;
+    // Use explicit target state when provided by expand/collapse events, otherwise toggle
+    const collapsibleState =
+      state ??
+      (section.isCollapsed()
+        ? EditorSectionBase.Collapsible.Expanded
+        : EditorSectionBase.Collapsible.Collapsed);
 
     // Alternates the collapse state and persists it in workspace state
     extensionScripts.sectionAlternateCollapse(section, collapsibleState);
     await saveCollapsedFolders();
+    updateAllFoldersCollapsedContext();
 
     logger.logInfo(
       `Section: "${section}" collapsible state set to: ${collapsibleState}`
@@ -1453,8 +1514,9 @@ async function refresh(options?: RefreshOptions) {
     // Refreshes item/root based on the given argument
     extensionUI.refresh(item, !options?.treeItem);
 
-    // Keep persisted collapsed folders in sync after structural tree changes
+    // Keep persisted collapsed folders and context flag in sync after structural tree changes
     await saveCollapsedFolders();
+    updateAllFoldersCollapsedContext();
 
     // Checks if the load order file should be refreshed
     if (options?.noLoadOrderRefresh) {
@@ -1505,6 +1567,13 @@ function restoreCollapsedFolders(): void {
   }
   const collapsed = workspaceState.getCollapsedFolders(projectPath);
   extensionScripts.applyCollapsedFolders(collapsed);
+}
+
+/**
+ * Syncs the `rgss-script-editor.allFoldersCollapsed` VS Code context key with the tree.
+ */
+function updateAllFoldersCollapsedContext(): void {
+  context.setAllFoldersCollapsed(extensionScripts.areAllFoldersCollapsed());
 }
 
 /**

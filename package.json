@@ -134,6 +134,18 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "rgss-script-editor.collapseAllTree",
+        "title": "%command.collapseAllTree.title%",
+        "category": "RGSS Script Editor",
+        "icon": "$(collapse-all)"
+      },
+      {
+        "command": "rgss-script-editor.expandAllTree",
+        "title": "%command.expandAllTree.title%",
+        "category": "RGSS Script Editor",
+        "icon": "$(expand-all)"
+      },
+      {
         "command": "rgss-script-editor.sectionCreate",
         "title": "%command.sectionCreate.title%",
         "category": "RGSS Script Editor",
@@ -561,13 +573,18 @@
           "group": "navigation"
         },
         {
-          "command": "rgss-script-editor.openLoadOrder",
-          "when": "view == rgss-script-editor.editorView",
+          "command": "rgss-script-editor.refreshTree",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "navigation"
         },
         {
-          "command": "rgss-script-editor.refreshTree",
-          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
+          "command": "rgss-script-editor.collapseAllTree",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts && !rgss-script-editor.allFoldersCollapsed",
+          "group": "navigation"
+        },
+        {
+          "command": "rgss-script-editor.expandAllTree",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts && rgss-script-editor.allFoldersCollapsed",
           "group": "navigation"
         },
         {

@@ -83,7 +83,7 @@ export class ExtensionUI {
         dragAndDropController: this._editorViewProvider,
         canSelectMany: true,
         manageCheckboxStateManually: true,
-        showCollapseAll: true,
+        showCollapseAll: false,
       }
     );
 
@@ -99,7 +99,8 @@ export class ExtensionUI {
     this._editorView.onDidCollapseElement((e) => {
       vscode.commands.executeCommand(
         'rgss-script-editor.sectionToggleCollapse',
-        e.element
+        e.element,
+        vscode.TreeItemCollapsibleState.Collapsed
       );
     });
 
@@ -107,7 +108,8 @@ export class ExtensionUI {
     this._editorView.onDidExpandElement((e) => {
       vscode.commands.executeCommand(
         'rgss-script-editor.sectionToggleCollapse',
-        e.element
+        e.element,
+        vscode.TreeItemCollapsibleState.Expanded
       );
     });
   }
@@ -185,6 +187,13 @@ export class ExtensionUI {
     } else {
       this._editorViewProvider.refresh(treeItem);
     }
+  }
+
+  /**
+   * Forces the tree view to re-apply all folder collapsible states.
+   */
+  refreshCollapseState() {
+    this._editorViewProvider.refreshCollapseState();
   }
 
   /**

@@ -1351,6 +1351,39 @@ export class ScriptsController {
   }
 
   /**
+   * Sets the collapsible state for every folder in the tree.
+   * @param state Target collapsible state (`Collapsed` or `Expanded`).
+   * @returns Number of folders updated.
+   */
+  setAllFoldersCollapsibleState(state: vscode.TreeItemCollapsibleState): number {
+    let count = 0;
+    for (const section of this._root.nestedChildren()) {
+      if (section.isType(EditorSectionType.Folder)) {
+        section.setCollapsibleState(state);
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /**
+   * Returns `true` if the tree contains at least one folder and every folder is collapsed.
+   * @returns Whether all folders are collapsed.
+   */
+  areAllFoldersCollapsed(): boolean {
+    let hasFolders = false;
+    for (const section of this._root.nestedChildren()) {
+      if (section.isType(EditorSectionType.Folder)) {
+        hasFolders = true;
+        if (!section.isCollapsed()) {
+          return false;
+        }
+      }
+    }
+    return hasFolders;
+  }
+
+  /**
    * Asynchronously checks if the current RPG Maker project has extracted all scripts from the bundle file previously.
    *
    * **The promise is resolved when the extraction is done with a code number.**

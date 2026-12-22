@@ -180,6 +180,20 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
+  // Collapse all folders in the script tree.
+  context.subscriptions.push(
+    vscode.commands.registerCommand('rgss-script-editor.collapseAllTree', () => {
+      manager.collapseAllTree();
+    })
+  );
+
+  // Expand all folders in the script tree.
+  context.subscriptions.push(
+    vscode.commands.registerCommand('rgss-script-editor.expandAllTree', () => {
+      manager.expandAllTree();
+    })
+  );
+
   // **********************************************************
   // Extension commands (won't be used by the user)
   // **********************************************************
@@ -265,8 +279,8 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand(
       'rgss-script-editor.sectionToggleCollapse',
-      (what) => {
-        manager.sectionToggleCollapse(what);
+      (what, state) => {
+        manager.sectionToggleCollapse(what, state);
       }
     )
   );

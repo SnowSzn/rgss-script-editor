@@ -29,6 +29,12 @@ export class EditorViewProvider
   private _root?: EditorSectionBase;
 
   /**
+   * Monotonic counter appended to folder TreeItem IDs when forcing a programmatic
+   * collapse-all or expand-all refresh so VS Code applies the new collapsibleState.
+   */
+  private _collapseGeneration = 0;
+
+  /**
    * On did change tree data event emitter.
    */
   private _onDidChangeTreeData: vscode.EventEmitter<
@@ -210,6 +216,15 @@ export class EditorViewProvider
   }
 
   /**
+   * Forces VS Code to re-apply every folder's `collapsibleState` by bumping the
+   * folder TreeItem ID generation and refreshing the root of the tree.
+   */
+  refreshCollapseState(): void {
+    this._collapseGeneration++;
+    this.refresh();
+  }
+
+  /**
    * Returns the UI representation (TreeItem) of the element that gets displayed in the view.
    * @param element Element
    * @returns Tree item
@@ -217,7 +232,23 @@ export class EditorViewProvider
   getTreeItem(
     element: EditorSectionBase
   ): vscode.TreeItem | Thenable<vscode.TreeItem> {
-    return element;
+    if (!element.isType(EditorSectionType.Folder)) {
+      return element;
+    }
+
+    const item = new vscode.TreeItem(
+      element.label ?? '',
+      element.collapsibleState
+    );
+    item.id = `${element.id}:${this._collapseGeneration}`;
+    item.resourceUri = element.resourceUri;
+    item.description = element.description;
+    item.tooltip = element.tooltip;
+    item.checkboxState = element.checkboxState;
+    item.iconPath = element.iconPath;
+    item.command = element.command;
+    item.contextValue = element.contextValue;
+    return item;
   }
 
   /**

@@ -14,6 +14,8 @@
 	"command.chooseEditorMode.title": "Choose Editor Mode",
 	"command.openLoadOrder.title": "Open Load Order File",
 	"command.refreshTree.title": "Refresh Script Tree",
+	"command.collapseAllTree.title": "Collapse All Folders",
+	"command.expandAllTree.title": "Expand All Folders",
 	"command.sectionCreate.title": "Create Section...",
 	"command.sectionDelete.title": "Delete Section/s...",
 	"command.sectionRename.title": "Rename Section...",
