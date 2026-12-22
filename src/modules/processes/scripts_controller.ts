@@ -747,11 +747,35 @@ export abstract class EditorSectionBase extends vscode.TreeItem {
   }
 
   /**
+   * Disables this folder and its ancestors (excluding the root) whenever all of their
+   * checkable children (scripts and subfolders, ignoring separators) are disabled.
+   *
+   * Folders with no checkable children at all are left unchanged.
+   */
+  disableIfNoLoadedChildren() {
+    let current: EditorSectionBase | undefined = this;
+    while (current && current.parent) {
+      const checkableChildren = current.children.filter(
+        (child) => !child.isType(EditorSectionType.Separator)
+      );
+      if (
+        checkableChildren.length > 0 &&
+        checkableChildren.every((child) => !child.isLoaded())
+      ) {
+        current.setCheckboxState(false);
+        current = current.parent;
+      } else {
+        break;
+      }
+    }
+  }
+
+  /**
    * Alternates this editor section load status checkbox.
    *
-   * Recursively updates all child sections. When enabling a section, also marks
-   * all ancestor folders as loaded (without enabling their other children) so it
-   * is visually clear that a descendant is loaded.
+   * Recursively updates all child sections:
+   * - When enabling a section, marks all ancestor folders as loaded (without enabling their other children).
+   * - When disabling a section, disables any ancestor folder whose checkable children are now all disabled.
    * @param state Checkbox state.
    */
   alternateLoad(state?: vscode.TreeItemCheckboxState | boolean) {
@@ -759,6 +783,8 @@ export abstract class EditorSectionBase extends vscode.TreeItem {
 
     if (this.isLoaded()) {
       this.enableAncestors();
+    } else {
+      this._parent?.disableIfNoLoadedChildren();
     }
   }
 
@@ -1953,7 +1979,8 @@ export class ScriptsController {
    * @throws An error when deletion fails.
    */
   sectionDelete(target: EditorSectionBase) {
-    let child = target.parent?.deleteChild(target);
+    const parent = target.parent;
+    let child = parent?.deleteChild(target);
 
     // Process child deletion if found
     if (child) {
@@ -1974,6 +2001,9 @@ export class ScriptsController {
           }
         }
       }
+
+      // Disable parent/ancestors if all remaining checkable children are disabled
+      parent?.disableIfNoLoadedChildren();
     }
     return child;
   }
@@ -2056,6 +2086,8 @@ export class ScriptsController {
           fs.renameSync(section.resourceUri.fsPath, info.uri.fsPath);
         }
 
+        const oldParent = section.parent;
+
         // Perform move operation
         info.parent.addChild(section, info.position);
         section.rename(info.uri);
@@ -2064,6 +2096,9 @@ export class ScriptsController {
         if (section.isLoaded()) {
           section.enableAncestors();
         }
+
+        // Disable previous parent/ancestors if all remaining checkable children are disabled
+        oldParent?.disableIfNoLoadedChildren();
       }
     }
     return true;
