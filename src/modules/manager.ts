@@ -1464,16 +1464,21 @@ export async function updateTextEditor(editor?: vscode.TextEditor) {
  * Disposes the extension upon deactivation.
  */
 export async function dispose() {
-  // Disposes the game controller
-  await extensionGameplay.dispose();
-  // Disposes UI elements
-  await extensionUI.dispose();
-  // Disposes script file system watcher
-  await extensionScriptsWatcher.dispose();
-  // Disposes game output file system watcher
-  await extensionGameWatcher.dispose();
-  // Disposes logger
-  await logger.dispose();
+  const disposables = [
+    () => extensionGameplay.dispose(),
+    () => extensionUI.dispose(),
+    () => extensionScriptsWatcher.dispose(),
+    () => extensionGameWatcher.dispose(),
+    () => logger.dispose(),
+  ];
+
+  for (const disposeFn of disposables) {
+    try {
+      await disposeFn();
+    } catch {
+      // Ignore shutdown cancellation/disposal errors so all remaining resources are still cleaned up
+    }
+  }
 }
 
 /**
