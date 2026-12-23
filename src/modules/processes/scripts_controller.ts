@@ -3345,6 +3345,23 @@ module ScriptLoader
   end
 
   #
+  # Configures OS signal handlers for MKXP/MKXP-Z on Unix-like systems so
+  # termination signals (SIGHUP, SIGTERM) exit immediately at the OS level
+  # instead of raising uncaught Ruby SignalException dialogs.
+  #
+  def self.setup_signal_handlers
+    return unless mkxp? && unix?
+    %w[HUP TERM].each do |sig|
+      next unless signal_supported?(sig)
+      begin
+        Signal.trap(sig, 'SYSTEM_DEFAULT')
+      rescue ArgumentError
+        # Signal cannot be trapped on this runtime
+      end
+    end
+  end
+
+  #
   # Checks if the given string (str) starts with the specified substring.
   #
   # @param str [String] String.
@@ -3378,7 +3395,7 @@ module ScriptLoader
   #
   def self.run
     begin
-      Signal.trap("HUP") { exit 0 } if mkxp? && signal_supported?("HUP")
+      setup_signal_handlers
       ensure_file_descriptor_validness
       File.delete(LOG_FILE_PATH) if LOGGING && File.file?(LOG_FILE_PATH)
 
