@@ -163,15 +163,8 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
     // Update gameplay controller
     await extensionGameplay.update(extensionConfig);
 
-    // Update scripts controller and restore persisted collapsed folders
+    // Update scripts controller
     await extensionScripts.update(extensionConfig);
-    restoreCollapsedFolders();
-    updateAllFoldersCollapsedContext();
-
-    // Update scripts filewatcher
-    await extensionScriptsWatcher.update(
-      new vscode.RelativePattern(extensionConfig.determineScriptsPath()!, '**')
-    );
 
     // Update game filewatcher
     await extensionGameWatcher.update(
@@ -180,14 +173,6 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
         Configuration.GAME_OUTPUT_FILE
       )
     );
-
-    // Update extension's UI
-    await extensionUI.update({
-      treeRoot: extensionScripts.root,
-      statusBarOptions: {
-        projectFolder: folder.curProjectFolder.projectFolderName,
-      },
-    });
 
     logger.logInfo(
       `Workspace folder "${folder.curProjectFolder.projectFolderName}" opened successfully!`
@@ -205,9 +190,27 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
     // Updates extension context
     context.setOpenedProjectFolder(true);
 
-    // Updates extension extracted scripts context
+    // Check bundle status before populating the tree view so VS Code displays
+    // the "Extract Scripts" welcome view when scripts are not extracted yet
+    // (even if a Scripts folder already exists on disk).
     const scriptsResponse = await extensionScripts.checkScripts();
     if (scriptsResponse === ScriptsController.SCRIPTS_EXTRACTED) {
+      restoreCollapsedFolders();
+      updateAllFoldersCollapsedContext();
+
+      // Update scripts filewatcher
+      await extensionScriptsWatcher.update(
+        new vscode.RelativePattern(extensionConfig.determineScriptsPath()!, '**')
+      );
+
+      // Update extension's UI with the populated script tree
+      await extensionUI.update({
+        treeRoot: extensionScripts.root,
+        statusBarOptions: {
+          projectFolder: folder.curProjectFolder.projectFolderName,
+        },
+      });
+
       context.setExtractedScripts(true);
       logger.logInfo(
         'Scripts extraction has already been done previously for this project!'
@@ -225,26 +228,38 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
           );
         }
       }
-    } else if (scriptsResponse === ScriptsController.SCRIPTS_NOT_EXTRACTED) {
-      context.setExtractedScripts(false);
-      logger.logWarning(
-        'Some valid scripts were detected inside the bundle scripts file!'
-      );
-      logger.logWarning(
-        'If this is the first time opening this project you should now extract script files!'
-      );
-      logger.logWarning(
-        'If you have extracted all scripts previously, make sure not to add new scripts to the bundle file, otherwise this extension will refuse to fully work to avoid data loss'
-      );
-      logger.logWarning(
-        'If the script loader was overwritten, you will not be able to load external scripts until you extract all scripts again!'
-      );
-      vscode.window.showInformationMessage(strings.SCRIPTS_NOT_EXTRACTED);
     } else {
+      // Keep tree view empty and scripts watcher disabled until extraction is done
+      await extensionScriptsWatcher.dispose();
       context.setExtractedScripts(false);
-      logger.logWarning(
-        `The bundle scripts file check reported an unknown code: ${scriptsResponse}`
-      );
+      context.setAllFoldersCollapsed(false);
+
+      await extensionUI.update({
+        treeRoot: undefined,
+        statusBarOptions: {
+          projectFolder: folder.curProjectFolder.projectFolderName,
+        },
+      });
+
+      if (scriptsResponse === ScriptsController.SCRIPTS_NOT_EXTRACTED) {
+        logger.logWarning(
+          'Some valid scripts were detected inside the bundle scripts file!'
+        );
+        logger.logWarning(
+          'If this is the first time opening this project you should now extract script files!'
+        );
+        logger.logWarning(
+          'If you have extracted all scripts previously, make sure not to add new scripts to the bundle file, otherwise this extension will refuse to fully work to avoid data loss'
+        );
+        logger.logWarning(
+          'If the script loader was overwritten, you will not be able to load external scripts until you extract all scripts again!'
+        );
+        vscode.window.showInformationMessage(strings.SCRIPTS_NOT_EXTRACTED);
+      } else {
+        logger.logWarning(
+          `The bundle scripts file check reported an unknown code: ${scriptsResponse}`
+        );
+      }
     }
 
     // Update UI visibility
@@ -307,7 +322,19 @@ export async function extractScripts() {
       logger.logInfo('Scripts extracted successfully!');
 
       // Overwrites the bundle file with the loader script
-      let loaderResponse = await extensionScripts.createLoader();
+      await extensionScripts.createLoader();
+
+      // Restore collapsed folders, start scripts watcher, and populate tree view
+      restoreCollapsedFolders();
+      await extensionScriptsWatcher.update(
+        new vscode.RelativePattern(extensionConfig.determineScriptsPath()!, '**')
+      );
+      await extensionUI.update({
+        treeRoot: extensionScripts.root,
+        statusBarOptions: {
+          projectFolder: extensionConfig.getInfo()!.projectFolderName,
+        },
+      });
 
       // Updates extension context.
       context.setExtractedScripts(true);

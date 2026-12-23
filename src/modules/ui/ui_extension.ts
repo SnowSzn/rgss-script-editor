@@ -128,7 +128,7 @@ export class ExtensionUI {
    * Updates the extension UI with the given options.
    * @param options Extension UI options.
    */
-  async update(options: ExtensionUiOptions<EditorSectionBase>) {
+  async update(options: ExtensionUiOptions<EditorSectionBase | undefined>) {
     // Updates status bar items
     this._statusBar.update(options.statusBarOptions);
 

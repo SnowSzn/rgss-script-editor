@@ -188,7 +188,14 @@ export class EditorViewProvider
    * This method triggers a refresh on the tree since data has been updated.
    * @param root Script section root
    */
-  update(root: EditorSectionBase) {
+  /**
+   * Updates the provider root section.
+   *
+   * Passing ``undefined`` clears the tree view so VS Code can display
+   * welcome views when appropriate.
+   * @param root Root section or ``undefined``
+   */
+  update(root?: EditorSectionBase) {
     this._root = root;
     this.refresh();
   }
