@@ -102,16 +102,43 @@ jobs:
       contents: write
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download VSIX artifact
         uses: actions/download-artifact@v4
         with:
           name: vsix
           path: dist
 
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          python3 - <<'EOF'
+          import os, re
+          version = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          match = re.search(
+              rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
+              text,
+              re.M | re.S,
+          )
+          notes = match.group(1).strip() if match else ""
+          with open("release_notes.md", "w", encoding="utf-8") as f:
+              f.write(notes)
+          EOF
+
       - name: Create GitHub Release with VSIX
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/*.vsix \
-            --title "${GITHUB_REF_NAME}" \
-            --generate-notes
+          if [ -s release_notes.md ]; then
+            gh release create "${GITHUB_REF_NAME}" dist/*.vsix \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "${GITHUB_REF_NAME}" \
+              --notes-file release_notes.md
+          else
+            gh release create "${GITHUB_REF_NAME}" dist/*.vsix \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi
