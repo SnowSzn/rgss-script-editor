@@ -65,6 +65,8 @@
 	"configuration.gameplay.launchMode.description": "Choose how the game executable should be launched.",
 	"configuration.gameplay.externalTerminal.enumDescriptionAuto": "Automatically detect the first available terminal on Linux",
 	"configuration.gameplay.externalTerminal.enumDescriptionGnomeTerminal": "GNOME Terminal (Linux)",
+	"configuration.gameplay.externalTerminal.enumDescriptionPtyxis": "Ptyxis (Ubuntu / GNOME / Linux)",
+	"configuration.gameplay.externalTerminal.enumDescriptionVelocitty": "Velocitty (Linux Mint)",
 	"configuration.gameplay.externalTerminal.enumDescriptionKitty": "Kitty (Linux)",
 	"configuration.gameplay.externalTerminal.enumDescriptionKonsole": "Konsole (Linux)",
 	"configuration.gameplay.externalTerminal.enumDescriptionAlacritty": "Alacritty (Linux)",

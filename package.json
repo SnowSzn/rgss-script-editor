@@ -404,6 +404,8 @@
             "enum": [
               "auto",
               "gnome-terminal",
+              "ptyxis",
+              "velocitty",
               "kitty",
               "konsole",
               "alacritty",
@@ -414,6 +416,8 @@
             "enumDescriptions": [
               "%configuration.gameplay.externalTerminal.enumDescriptionAuto%",
               "%configuration.gameplay.externalTerminal.enumDescriptionGnomeTerminal%",
+              "%configuration.gameplay.externalTerminal.enumDescriptionPtyxis%",
+              "%configuration.gameplay.externalTerminal.enumDescriptionVelocitty%",
               "%configuration.gameplay.externalTerminal.enumDescriptionKitty%",
               "%configuration.gameplay.externalTerminal.enumDescriptionKonsole%",
               "%configuration.gameplay.externalTerminal.enumDescriptionAlacritty%",

@@ -498,6 +498,8 @@ const AUTO_TERMINAL_ORDER_UNIX: readonly {
   binary: string;
 }[] = [
   { preset: ExternalTerminal.KITTY, binary: 'kitty' },
+  { preset: ExternalTerminal.PTYXIS, binary: 'ptyxis' },
+  { preset: ExternalTerminal.VELOCITTY, binary: 'velocitty' },
   { preset: ExternalTerminal.GNOME_TERMINAL, binary: 'gnome-terminal' },
   { preset: ExternalTerminal.KONSOLE, binary: 'konsole' },
   { preset: ExternalTerminal.ALACRITTY, binary: 'alacritty' },
@@ -596,6 +598,26 @@ export class ExternalTerminalLauncher implements GameLauncher {
         return [
           'gnome-terminal',
           '--wait',
+          '--',
+          spec.executable,
+          ...spec.args,
+        ];
+      case ExternalTerminal.PTYXIS:
+        return [
+          'ptyxis',
+          '--standalone',
+          '-d',
+          spec.cwd,
+          '--',
+          spec.executable,
+          ...spec.args,
+        ];
+      case ExternalTerminal.VELOCITTY:
+        return [
+          'velocitty',
+          '--new-window',
+          '-d',
+          spec.cwd,
           '--',
           spec.executable,
           ...spec.args,

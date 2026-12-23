@@ -55,6 +55,8 @@ export const enum LaunchMode {
 export const enum ExternalTerminal {
   AUTO = 'auto',
   GNOME_TERMINAL = 'gnome-terminal',
+  PTYXIS = 'ptyxis',
+  VELOCITTY = 'velocitty',
   KITTY = 'kitty',
   KONSOLE = 'konsole',
   ALACRITTY = 'alacritty',
@@ -903,6 +905,8 @@ export class Configuration {
     switch (terminal) {
       case ExternalTerminal.AUTO:
       case ExternalTerminal.GNOME_TERMINAL:
+      case ExternalTerminal.PTYXIS:
+      case ExternalTerminal.VELOCITTY:
       case ExternalTerminal.KITTY:
       case ExternalTerminal.KONSOLE:
       case ExternalTerminal.ALACRITTY:
