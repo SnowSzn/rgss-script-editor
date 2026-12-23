@@ -2,6 +2,14 @@
 
 All notable changes to the "rgss-script-editor" extension will be documented in this file.
 
+## [1.7.1] - 23/12/2026
+
+### Added
+
+- Added bidirectional Linux/macOS Wine mismatch warnings before launching the game:
+  - Inspects the executable's `MZ` (`0x4D 0x5A`) header (`fileutils.isWindowsExecutable`) instead of relying on file extensions
+  - Displays a non-blocking warning notification with an **Open Settings** shortcut when `rgssScriptEditor.gameplay.useWine` is set for a non-Windows binary (e.g. MKXP-Z) or empty for a Windows binary, while still launching the game
+
 ## [1.7.0] - 22/12/2026
 
 ### Added
