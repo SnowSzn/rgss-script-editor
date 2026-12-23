@@ -2,6 +2,25 @@
 
 All notable changes to the "rgss-script-editor" extension will be documented in this file.
 
+## [1.7.2] - 23/12/2026
+
+### Added
+
+- Added built-in Linux external terminal presets for **Ptyxis** (`ptyxis`) and **Velocitty** (`velocitty`, Linux Mint), including auto-detection support
+
+### Changed
+
+- Restricted built-in `externalTerminal` presets (`auto`, `gnome-terminal`, `ptyxis`, `velocitty`, `kitty`, `konsole`, `alacritty`, `xterm`, `x-terminal-emulator`) to Linux, since RPG Maker VX Ace and MKXP-Z already provide native consoles on Windows; kept cross-platform `custom` mode for advanced setups
+- Handled external terminal configuration errors via a controlled `GameLaunchConfigError` that logs a clean warning (without a stack trace) and displays a localized error notification with an **Open Settings** shortcut
+
+### Fixed
+
+- Guarded the `SIGHUP` trap in the Ruby script loader with `ScriptLoader.signal_supported?("HUP")` (`Signal.list.key?`), fixing `ArgumentError: unsupported signal 'SIGHUP'` when running MKXP-Z on Windows
+
+### Removed
+
+- Removed built-in Windows external terminal presets (`powershell`, `cmd`, `wt`)
+
 ## [1.7.1] - 23/12/2026
 
 ### Added
