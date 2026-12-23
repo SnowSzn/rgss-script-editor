@@ -1,0 +1,117 @@
+name: Publish Extension
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build & Package VSIX
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Compile and lint
+        run: yarn run pretest
+
+      - name: Package extension (.vsix)
+        run: |
+          mkdir -p dist
+          npx --yes @vscode/vsce@latest package --yarn --out ./dist
+
+      - name: Upload VSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsix
+          path: dist/*.vsix
+          if-no-files-found: error
+
+  publish-vscode:
+    name: Publish to VS Code Marketplace
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Download VSIX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vsix
+          path: dist
+
+      - name: Publish to VS Code Marketplace (OIDC)
+        run: |
+          VSIX=$(ls dist/*.vsix | head -n 1)
+          npx --yes @vscode/vsce@latest publish --oidc --packagePath "$VSIX"
+
+  publish-openvsx:
+    name: Publish to Open VSX Registry
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Download VSIX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vsix
+          path: dist
+
+      - name: Locate VSIX file
+        id: vsix
+        run: |
+          VSIX=$(ls dist/*.vsix | head -n 1)
+          echo "path=$VSIX" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to Open VSX Registry (Trusted Publishing)
+        uses: HaaLeo/publish-vscode-extension@v2
+        with:
+          trustedPublishing: true
+          extensionFile: ${{ steps.vsix.outputs.path }}
+
+  github-release:
+    name: Create GitHub Release
+    needs: [build, publish-vscode, publish-openvsx]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download VSIX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vsix
+          path: dist
+
+      - name: Create GitHub Release with VSIX
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/*.vsix \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes

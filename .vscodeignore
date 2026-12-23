@@ -1,5 +1,7 @@
+.github/**
 .vscode/**
 .vscode-test/**
+dist/**
 src/**
 .gitignore
 .yarnrc
