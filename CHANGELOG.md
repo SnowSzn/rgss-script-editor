@@ -2,6 +2,13 @@
 
 All notable changes to the "rgss-script-editor" extension will be documented in this file.
 
+## [1.7.3] - 23/12/2026
+
+### Fixed
+
+- Kept the script tree view empty (and scripts file watcher disabled) when the RPG Maker bundle still contains unextracted scripts, ensuring VS Code displays the **Extract Scripts** welcome view even if a `Scripts/` folder already exists on disk
+- Updated the Ruby script loader signal handling (`ScriptLoader.setup_signal_handlers`) to use `'SYSTEM_DEFAULT'` for `SIGHUP` and `SIGTERM` on Unix-like MKXP/MKXP-Z runtimes, preventing uncaught `SignalException` dialogs when killing or restarting the game
+
 ## [1.7.2] - 23/12/2026
 
 ### Added
