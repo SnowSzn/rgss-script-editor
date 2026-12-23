@@ -3334,6 +3334,17 @@ module ScriptLoader
   end
 
   #
+  # Checks if the given OS signal is supported by the current Ruby runtime.
+  #
+  # @param signal [String] Signal name (e.g. "HUP").
+  #
+  # @return [Boolean] Signal is supported.
+  #
+  def self.signal_supported?(signal)
+    defined?(Signal) && Signal.list.key?(signal)
+  end
+
+  #
   # Checks if the given string (str) starts with the specified substring.
   #
   # @param str [String] String.
@@ -3367,7 +3378,7 @@ module ScriptLoader
   #
   def self.run
     begin
-      Signal.trap("HUP") { exit 0 } if mkxp?
+      Signal.trap("HUP") { exit 0 } if mkxp? && signal_supported?("HUP")
       ensure_file_descriptor_validness
       File.delete(LOG_FILE_PATH) if LOGGING && File.file?(LOG_FILE_PATH)
 
