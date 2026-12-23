@@ -60,9 +60,6 @@ export const enum ExternalTerminal {
   ALACRITTY = 'alacritty',
   XTERM = 'xterm',
   X_TERMINAL_EMULATOR = 'x-terminal-emulator',
-  POWERSHELL = 'powershell',
-  CMD = 'cmd',
-  WT = 'wt',
   CUSTOM = 'custom',
 }
 
@@ -911,9 +908,6 @@ export class Configuration {
       case ExternalTerminal.ALACRITTY:
       case ExternalTerminal.XTERM:
       case ExternalTerminal.X_TERMINAL_EMULATOR:
-      case ExternalTerminal.POWERSHELL:
-      case ExternalTerminal.CMD:
-      case ExternalTerminal.WT:
       case ExternalTerminal.CUSTOM:
         return terminal;
       default:

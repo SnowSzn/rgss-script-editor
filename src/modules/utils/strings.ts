@@ -120,6 +120,22 @@ export const WINE_WARNING_WINDOWS_EXE_NO_WINE = l10n.t(
   'The game executable appears to be a Windows binary, but "rgssScriptEditor.gameplay.useWine" is empty. Set a Wine command in settings if the game fails to launch.'
 );
 
+export const EXTERNAL_TERMINAL_WINDOWS_UNSUPPORTED = l10n.t(
+  'Built-in external terminal presets are only supported on Linux. On Windows, use "direct" (with native console), "integrated", or set "externalTerminal" to "custom" with a custom command.'
+);
+
+export const EXTERNAL_TERMINAL_CUSTOM_EMPTY = l10n.t(
+  'External terminal is set to "custom", but "rgssScriptEditor.gameplay.externalTerminalCommand" is empty.'
+);
+
+export const EXTERNAL_TERMINAL_CUSTOM_EMPTY_EXE = l10n.t(
+  'Custom external terminal command resolved to an empty executable.'
+);
+
+export const EXTERNAL_TERMINAL_AUTO_NOT_FOUND = l10n.t(
+  'Could not auto-detect an external terminal on this system. Select a specific terminal or configure "rgssScriptEditor.gameplay.externalTerminalCommand" with "custom" mode.'
+);
+
 export const PROCESS_EXCEPTION_NO_REPORT = l10n.t(
   'No exception was reported in the last game session.'
 );

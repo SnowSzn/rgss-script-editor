@@ -10,8 +10,21 @@ import {
 } from '../utils/configuration';
 import { parseCommandTokens } from '../utils/commandutils';
 import { logger } from '../utils/logger';
+import * as strings from '../utils/strings';
 
 export { parseCommandTokens };
+
+/**
+ * Controlled error thrown when game launch settings are invalid or unsupported
+ * for the current platform (intended to be displayed cleanly to the user
+ * without logging an internal stack trace).
+ */
+export class GameLaunchConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GameLaunchConfigError';
+  }
+}
 
 /**
  * Resolved executable specification to launch the game.
@@ -137,9 +150,7 @@ export function expandCustomTerminalCommand(
   spec: LaunchSpec
 ): string[] {
   if (template.length === 0) {
-    throw new Error(
-      'External terminal is set to "custom", but "rgssScriptEditor.gameplay.externalTerminalCommand" is empty.'
-    );
+    throw new GameLaunchConfigError(strings.EXTERNAL_TERMINAL_CUSTOM_EMPTY);
   }
 
   const expanded: string[] = [];
@@ -159,21 +170,10 @@ export function expandCustomTerminalCommand(
   }
 
   if (expanded.length === 0 || expanded[0].trim().length === 0) {
-    throw new Error(
-      'Custom external terminal command resolved to an empty executable.'
-    );
+    throw new GameLaunchConfigError(strings.EXTERNAL_TERMINAL_CUSTOM_EMPTY_EXE);
   }
 
   return expanded;
-}
-
-/**
- * Quotes a single argument safely for PowerShell `-Command`.
- * @param arg Raw argument.
- * @returns Single-quoted PowerShell literal.
- */
-function quotePowerShellArg(arg: string): string {
-  return `'${arg.replace(/'/g, "''")}'`;
 }
 
 /**
@@ -491,7 +491,7 @@ export class IntegratedTerminalLauncher implements GameLauncher {
 }
 
 /**
- * Preset binary names checked when `externalTerminal` is set to `auto`.
+ * Preset binary names checked when `externalTerminal` is set to `auto` on Linux/Unix.
  */
 const AUTO_TERMINAL_ORDER_UNIX: readonly {
   preset: ExternalTerminal;
@@ -508,17 +508,8 @@ const AUTO_TERMINAL_ORDER_UNIX: readonly {
   { preset: ExternalTerminal.XTERM, binary: 'xterm' },
 ];
 
-const AUTO_TERMINAL_ORDER_WINDOWS: readonly {
-  preset: ExternalTerminal;
-  binary: string;
-}[] = [
-  { preset: ExternalTerminal.POWERSHELL, binary: 'powershell.exe' },
-  { preset: ExternalTerminal.CMD, binary: 'cmd.exe' },
-  { preset: ExternalTerminal.WT, binary: 'wt.exe' },
-];
-
 /**
- * Launches the game inside an external OS terminal window using presets or a custom command template.
+ * Launches the game inside an external OS terminal window using Linux presets or a custom command template.
  */
 export class ExternalTerminalLauncher implements GameLauncher {
   private readonly _preset: ExternalTerminal;
@@ -533,23 +524,24 @@ export class ExternalTerminalLauncher implements GameLauncher {
     const command = this._resolveTerminalCommand(spec);
     const [terminalBin, ...terminalArgs] = command;
     const env = spec.env ? { ...process.env, ...spec.env } : process.env;
+    // Use detached: true only on Unix-like systems so dispose() can terminate
+    // the entire process group (terminal + child). On Windows (custom commands),
+    // detached: true would pass DETACHED_PROCESS and suppress console windows.
+    const detached = process.platform !== 'win32';
 
     logger.logInfo(
       `ExternalTerminalLauncher spawning: "${terminalBin}" with args: ${JSON.stringify(terminalArgs)}`
     );
 
-    // Use detached: true on all platforms:
-    // - On Unix-like systems, creates a new process group so dispose() can terminate terminal + child.
-    // - On Windows with windowsHide: false, creates a visible console window (CREATE_NEW_CONSOLE).
     const child = await spawnAndWait(terminalBin, terminalArgs, {
       cwd: spec.cwd,
       env,
       stdio: 'ignore',
-      detached: true,
+      detached,
       windowsHide: false,
     });
 
-    return new ChildProcessSession(child, true, true);
+    return new ChildProcessSession(child, detached, true);
   }
 
   /**
@@ -562,6 +554,12 @@ export class ExternalTerminalLauncher implements GameLauncher {
       return expandCustomTerminalCommand(this._customCommand, spec);
     }
 
+    if (process.platform === 'win32') {
+      throw new GameLaunchConfigError(
+        strings.EXTERNAL_TERMINAL_WINDOWS_UNSUPPORTED
+      );
+    }
+
     const effectivePreset =
       this._preset === ExternalTerminal.AUTO
         ? this._detectAutoTerminal()
@@ -571,15 +569,10 @@ export class ExternalTerminalLauncher implements GameLauncher {
   }
 
   /**
-   * Detects the first available terminal binary for the current OS.
+   * Detects the first available Linux/Unix terminal binary in PATH.
    */
   private _detectAutoTerminal(): ExternalTerminal {
-    const candidates =
-      process.platform === 'win32'
-        ? AUTO_TERMINAL_ORDER_WINDOWS
-        : AUTO_TERMINAL_ORDER_UNIX;
-
-    for (const candidate of candidates) {
+    for (const candidate of AUTO_TERMINAL_ORDER_UNIX) {
       if (isExecutableInPath(candidate.binary)) {
         logger.logInfo(
           `Auto-detected external terminal: "${candidate.preset}" (${candidate.binary})`
@@ -588,13 +581,11 @@ export class ExternalTerminalLauncher implements GameLauncher {
       }
     }
 
-    throw new Error(
-      'Could not auto-detect an external terminal on this system. Please select a specific terminal or configure "rgssScriptEditor.gameplay.externalTerminalCommand" with "custom" mode.'
-    );
+    throw new GameLaunchConfigError(strings.EXTERNAL_TERMINAL_AUTO_NOT_FOUND);
   }
 
   /**
-   * Builds the `[binary, ...args]` array for a built-in terminal preset.
+   * Builds the `[binary, ...args]` array for a built-in Linux terminal preset.
    */
   private _buildPresetCommand(
     preset: ExternalTerminal,
@@ -619,19 +610,6 @@ export class ExternalTerminalLauncher implements GameLauncher {
         return ['xterm', '-e', spec.executable, ...spec.args];
       case ExternalTerminal.X_TERMINAL_EMULATOR:
         return ['x-terminal-emulator', '-e', spec.executable, ...spec.args];
-      case ExternalTerminal.POWERSHELL: {
-        const psParts = [spec.executable, ...spec.args].map(quotePowerShellArg);
-        return [
-          'powershell.exe',
-          '-NoProfile',
-          '-Command',
-          `& ${psParts.join(' ')}`,
-        ];
-      }
-      case ExternalTerminal.CMD:
-        return ['cmd.exe', '/d', '/c', spec.executable, ...spec.args];
-      case ExternalTerminal.WT:
-        return ['wt.exe', '-d', spec.cwd, '--', spec.executable, ...spec.args];
       default:
         throw new Error(`Unsupported external terminal preset: "${preset}"`);
     }

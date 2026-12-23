@@ -409,9 +409,6 @@
               "alacritty",
               "xterm",
               "x-terminal-emulator",
-              "powershell",
-              "cmd",
-              "wt",
               "custom"
             ],
             "enumDescriptions": [
@@ -422,9 +419,6 @@
               "%configuration.gameplay.externalTerminal.enumDescriptionAlacritty%",
               "%configuration.gameplay.externalTerminal.enumDescriptionXterm%",
               "%configuration.gameplay.externalTerminal.enumDescriptionXTerminalEmulator%",
-              "%configuration.gameplay.externalTerminal.enumDescriptionPowershell%",
-              "%configuration.gameplay.externalTerminal.enumDescriptionCmd%",
-              "%configuration.gameplay.externalTerminal.enumDescriptionWt%",
               "%configuration.gameplay.externalTerminal.enumDescriptionCustom%"
             ],
             "default": "auto",

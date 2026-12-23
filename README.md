@@ -127,7 +127,7 @@ If an item checkbox is not checked it won't be loaded when the game is executed.
 
 Press `F12` or use the button in the UI to launch your game. Via the extension settings you can customize:
 
-- **Launch mode** (`rgssScriptEditor.gameplay.launchMode`): `direct` (no terminal), `integrated` (VS Code integrated terminal, recommended for MKXP-Z logs), or `external` (external OS terminal with built-in presets or a custom command).
+- **Launch mode** (`rgssScriptEditor.gameplay.launchMode`): `direct` (no terminal), `integrated` (VS Code integrated terminal, recommended for MKXP-Z logs), or `external` (external OS terminal with built-in Linux presets or a `custom` command).
 - **Arguments**: `editorTestMode` and `nativeConsole` checkboxes are automatically combined with any extra `customArguments`.
 - **Execution behavior** (`runGameBehavior`): skip with a warning, restart running instances, or allow multiple instances.
 

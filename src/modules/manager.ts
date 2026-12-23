@@ -8,6 +8,7 @@ import { parseCommandTokens } from './utils/commandutils';
 import { logger } from './utils/logger';
 import { openFolder } from './processes/open_folder';
 import { GameplayController } from './processes/gameplay_controller';
+import { GameLaunchConfigError } from './processes/game_launchers';
 import {
   EditorSectionType,
   ControllerEditorMode,
@@ -850,6 +851,20 @@ export async function runGame() {
       `Game executable launched successfully (Session ID: ${sessionId})`
     );
   } catch (error) {
+    if (error instanceof GameLaunchConfigError) {
+      logger.logWarning(error.message);
+      vscode.window
+        .showErrorMessage(error.message, strings.OPEN_SETTINGS)
+        .then((selection) => {
+          if (selection === strings.OPEN_SETTINGS) {
+            vscode.commands.executeCommand(
+              'workbench.action.openSettings',
+              'rgssScriptEditor.gameplay'
+            );
+          }
+        });
+      return;
+    }
     logger.logErrorUnknown(error);
     showBasicErrorMessage();
   }
