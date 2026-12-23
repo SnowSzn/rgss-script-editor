@@ -61,6 +61,35 @@ export function isRubyFile(file: string): boolean {
 }
 
 /**
+ * Checks if the given file is a Windows PE executable by inspecting its `MZ` magic header (`0x4D 0x5A`).
+ * @param filePath File path.
+ * @returns True if the file exists, is a regular file, and starts with the `MZ` header.
+ */
+export function isWindowsExecutable(filePath: string): boolean {
+  if (!isFile(filePath)) {
+    return false;
+  }
+
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const header = Buffer.alloc(2);
+    const bytesRead = fs.readSync(fd, header, 0, 2, 0);
+    return bytesRead === 2 && header[0] === 0x4d && header[1] === 0x5a;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Ignore close errors
+      }
+    }
+  }
+}
+
+/**
  * Checks if the given folder path is a directory or not.
  *
  * This function won't check for the folder existence.

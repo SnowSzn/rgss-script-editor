@@ -110,6 +110,16 @@ export const RUN_GAME_ALREADY_RUNNING = l10n.t(
   'The game is already running. Close it first or change the "runGameBehavior" setting to launch it again.'
 );
 
+export const OPEN_SETTINGS = l10n.t('Open Settings');
+
+export const WINE_WARNING_NON_WINDOWS_EXE = l10n.t(
+  '"rgssScriptEditor.gameplay.useWine" is configured, but the game executable does not appear to be a Windows binary. If you are running a native Linux executable (such as MKXP-Z), leave "useWine" empty in settings.'
+);
+
+export const WINE_WARNING_WINDOWS_EXE_NO_WINE = l10n.t(
+  'The game executable appears to be a Windows binary, but "rgssScriptEditor.gameplay.useWine" is empty. Set a Wine command in settings if the game fails to launch.'
+);
+
 export const PROCESS_EXCEPTION_NO_REPORT = l10n.t(
   'No exception was reported in the last game session.'
 );

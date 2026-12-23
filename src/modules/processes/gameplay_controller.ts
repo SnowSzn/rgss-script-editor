@@ -3,7 +3,9 @@ import * as vscode from 'vscode';
 import * as marshal from '@hyrious/marshal';
 import { TextDecoder } from 'util';
 import { Configuration, RunGameBehavior } from '../utils/configuration';
+import * as fileutils from '../utils/fileutils';
 import { logger } from '../utils/logger';
+import * as strings from '../utils/strings';
 import {
   createGameLauncher,
   GameSession,
@@ -376,7 +378,17 @@ export class GameplayController {
       case 'linux': {
         const wineSetting = this._config!.configUseWine().trim();
         const parsedWine = parseWineCommand(wineSetting);
+        const isWinExe = fileutils.isWindowsExecutable(gamePath);
+
         if (parsedWine) {
+          if (!isWinExe) {
+            logger.logWarning(
+              `useWine is configured ("${wineSetting}"), but "${gamePath}" does not have a Windows MZ executable header.`
+            );
+            this._notifyWineSettingMismatch(
+              strings.WINE_WARNING_NON_WINDOWS_EXE
+            );
+          }
           return {
             executable: parsedWine.executable,
             args: [...parsedWine.args, gamePath, ...gameArgs],
@@ -386,6 +398,15 @@ export class GameplayController {
                 ? parsedWine.env
                 : undefined,
           };
+        }
+
+        if (isWinExe) {
+          logger.logWarning(
+            `"${gamePath}" has a Windows MZ executable header, but useWine is empty.`
+          );
+          this._notifyWineSettingMismatch(
+            strings.WINE_WARNING_WINDOWS_EXE_NO_WINE
+          );
         }
         return {
           executable: gamePath,
@@ -398,6 +419,24 @@ export class GameplayController {
           `Cannot launch the game because the platform: "${process.platform}" is unknown or not supported!`
         );
     }
+  }
+
+  /**
+   * Shows a non-blocking warning notification when the `useWine` setting does not
+   * match the detected executable format, with a quick action to open the setting.
+   * @param message Warning message to display.
+   */
+  private _notifyWineSettingMismatch(message: string) {
+    void vscode.window
+      .showWarningMessage(message, strings.OPEN_SETTINGS)
+      .then((choice) => {
+        if (choice === strings.OPEN_SETTINGS) {
+          void vscode.commands.executeCommand(
+            'workbench.action.openSettings',
+            'rgssScriptEditor.gameplay.useWine'
+          );
+        }
+      });
   }
 
   /**
