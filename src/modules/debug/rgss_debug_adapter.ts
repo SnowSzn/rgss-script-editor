@@ -425,13 +425,26 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       return;
     }
 
-    const body = await this._sendAgentRequest((req_id) => ({
-      cmd: 'variables',
-      req_id,
-      ref,
-      start,
-      count,
-    }));
+    const body = await this._sendAgentRequest((req_id) => {
+      const msg: {
+        cmd: 'variables';
+        req_id: number;
+        ref: number;
+        start?: number;
+        count?: number;
+      } = {
+        cmd: 'variables',
+        req_id,
+        ref,
+      };
+      if (start !== undefined && Number.isFinite(start)) {
+        msg.start = start;
+      }
+      if (count !== undefined && Number.isFinite(count)) {
+        msg.count = count;
+      }
+      return msg;
+    });
 
     const rawVars: AgentVariable[] = Array.isArray(body.variables)
       ? body.variables

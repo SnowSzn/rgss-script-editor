@@ -160,10 +160,33 @@ function normalizeMarshalValue(value: any): any {
 }
 
 /**
+ * Recursively strips `undefined` object properties before passing a message to
+ * `@hyrious/marshal.dump` (which throws `can't dump undefined`).
+ */
+function stripUndefinedValues(value: any): any {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (Array.isArray(value)) {
+    return value.map(stripUndefinedValues);
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedValues(v);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
+/**
  * Serializes an outbound message into a Ruby Marshal 4.8 Buffer.
  */
 export function encodeMarshalMessage(message: AgentOutboundMessage): Buffer {
-  return Buffer.from(marshal.dump(message));
+  return Buffer.from(marshal.dump(stripUndefinedValues(message)));
 }
 
 /**
