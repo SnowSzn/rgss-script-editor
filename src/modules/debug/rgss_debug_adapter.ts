@@ -500,6 +500,9 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
   private async _handleDisconnect(request: DapRequest): Promise<void> {
     this._transport?.send({ cmd: 'disconnect' });
     this._sendResponse(request);
+    if (request.command === 'terminate') {
+      this._emitTerminated();
+    }
     await this._cleanup(true);
   }
 
