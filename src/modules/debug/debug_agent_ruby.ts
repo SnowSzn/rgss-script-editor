@@ -129,7 +129,9 @@ module RGSSDebugAgent
 
     @main_thread = Thread.current
     @lock = Mutex.new
-    @pause_queue = Thread::Queue.new
+    @queue_lock = Mutex.new
+    @queue_cv = ConditionVariable.new
+    @pause_queue = []
 
     @root_dir = normalize_slashes(File.expand_path('.'))
     @root_prefix = @root_dir.downcase + '/'
@@ -218,10 +220,17 @@ module RGSSDebugAgent
       if @connected
         @connected = false
         @lock.synchronize { disable_all_tracers_locked }
-        @pause_queue.push({ 'cmd' => 'disconnect' })
+        push_pause_command({ 'cmd' => 'disconnect' })
       end
     end
     @reader_thread.abort_on_exception = false
+  end
+
+  def self.push_pause_command(msg)
+    @queue_lock.synchronize do
+      @pause_queue << msg
+      @queue_cv.signal
+    end
   end
 
   def self.handle_incoming_from_reader(msg)
@@ -245,11 +254,11 @@ module RGSSDebugAgent
     when 'disconnect'
       @connected = false
       @lock.synchronize { disable_all_tracers_locked }
-      @pause_queue.push(msg)
+      push_pause_command(msg)
 
     when 'variables', 'evaluate'
       if @lock.synchronize { @paused }
-        @pause_queue.push(msg)
+        push_pause_command(msg)
       else
         @transport.send_msg({
           'type' => 'response',
@@ -261,21 +270,16 @@ module RGSSDebugAgent
 
     else
       # Handshake & paused-state commands: configDone, continue, next, stepIn, stepOut
-      @pause_queue.push(msg)
+      push_pause_command(msg)
     end
   rescue StandardError
     nil
   end
 
   def self.pop_queue_with_timeout(timeout_sec)
-    @pause_queue.pop(timeout: timeout_sec)
-  rescue ArgumentError
-    # Fallback for Ruby < 3.2 where Queue#pop has no timeout keyword
-    begin
-      @pause_queue.pop(true)
-    rescue ThreadError
-      sleep(0.015)
-      nil
+    @queue_lock.synchronize do
+      @queue_cv.wait(@queue_lock, timeout_sec) if @pause_queue.empty?
+      @pause_queue.shift
     end
   end
 
