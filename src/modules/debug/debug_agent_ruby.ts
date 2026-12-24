@@ -151,6 +151,7 @@ module RGSSDebugAgent
     @pause_requested = false
     @stop_on_entry = false
     @mute_audio_on_pause = false
+    @ignore_internal_globals = true
     @config_done = false
 
     @paused = false
@@ -752,6 +753,7 @@ module RGSSDebugAgent
     when 'configDone'
       @stop_on_entry = (msg['stop_on_entry'] == true)
       @mute_audio_on_pause = (msg['mute_audio_on_pause'] == true)
+      @ignore_internal_globals = (msg['ignore_internal_globals'] != false)
       @config_done = true
       nil
 
@@ -906,8 +908,11 @@ module RGSSDebugAgent
   end
 
   def self.collect_global_variables
-    names = global_variables.map(&:to_s).reject do |name|
-      IGNORED_GLOBALS[name] || /^\\$\\d+$/.match?(name)
+    names = global_variables.map(&:to_s)
+    if @ignore_internal_globals
+      names.reject! do |name|
+        IGNORED_GLOBALS[name] || /^\\$\\d+$/.match?(name)
+      end
     end
 
     names.sort_by! do |name|
@@ -1416,7 +1421,8 @@ module RGSSDebugAgent
     if (m = /(\\$[A-Za-z0-9_]*)$/.match(before))
       prefix = m[1]
       names = global_variables.map(&:to_s).select do |n|
-        n.start_with?(prefix) && !IGNORED_GLOBALS[n] && !/^\\$\\d+$/.match?(n)
+        n.start_with?(prefix) &&
+          (!@ignore_internal_globals || (!IGNORED_GLOBALS[n] && !/^\\$\\d+$/.match?(n)))
       end
       names.sort!
       return names.first(max_items).map { |n| { 'label' => n, 'type' => 'variable' } }

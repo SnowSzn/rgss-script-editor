@@ -500,6 +500,17 @@ export class Configuration {
   }
 
   /**
+   * Gets whether internal Ruby globals are hidden in the debugger Globals scope.
+   * @returns Ignore internal globals flag.
+   */
+  configDebugIgnoreInternalGlobals(): boolean {
+    return (
+      this._getVSCodeConfig<boolean>('gameplay.debugIgnoreInternalGlobals') ??
+      true
+    );
+  }
+
+  /**
    * Checks if this configuration instance is valid.
    *
    * Being valid means that a folder was opened and the RGSS version was detected.

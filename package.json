@@ -501,6 +501,12 @@
             "default": true,
             "description": "%configuration.gameplay.debugMuteAudioOnPause.description%",
             "order": 76
+          },
+          "rgssScriptEditor.gameplay.debugIgnoreInternalGlobals": {
+            "type": "boolean",
+            "default": true,
+            "description": "%configuration.gameplay.debugIgnoreInternalGlobals.description%",
+            "order": 77
           }
         }
       }
@@ -529,6 +535,10 @@
               "muteAudioOnPause": {
                 "type": "boolean",
                 "description": "%debugger.rgss.muteAudioOnPause.description%"
+              },
+              "ignoreInternalGlobals": {
+                "type": "boolean",
+                "description": "%debugger.rgss.ignoreInternalGlobals.description%"
               },
               "customArguments": {
                 "type": "array",

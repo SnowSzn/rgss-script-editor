@@ -25,10 +25,11 @@
   - [Capabilities](#capabilities)
   - [Configuration](#configuration)
   - [Limitations](#limitations)
-- [🏗️ Building & Distributing Your Game](#️-building--distributing-your-game)
+- [🏗️ Building \& Distributing Your Game](#️-building--distributing-your-game)
   - [1. Compile Your Scripts](#1-compile-your-scripts)
   - [2. Obfuscation Modes (Optional)](#2-obfuscation-modes-optional)
     - [Custom Obfuscation (External Command / MKXP-Z Bytecode)](#custom-obfuscation-external-command--mkxp-z-bytecode)
+      - [Example: Compiling to Ruby YARV Bytecode for MKXP-Z (XP / VX / VX Ace)](#example-compiling-to-ruby-yarv-bytecode-for-mkxp-z-xp--vx--vx-ace)
   - [3. Package Your Release Build](#3-package-your-release-build)
   - [4. Continue Developing](#4-continue-developing)
 - [🐞 Known Issues](#-known-issues)
@@ -141,7 +142,7 @@ Press `F12` or use the button in the UI to launch your game. Via the extension s
 
 **RGSS Script Editor** includes a built-in VS Code debugger (`type: "rgss"`) for projects running on **MKXP-Z** (Ruby 3.x), with no external Ruby gems or manual setup required.
 
-It uses Ruby 3.x bytecode-targeted `TracePoint`s (`target:` / `target_line:`) over a local loopback TCP connection so games keep running at full speed (**~60 FPS**) even on heavy map scenes with many scripts.
+It uses Ruby 3.x bytecode-targeted `TracePoint`s (`target:` / `target_line:`) over a local loopback TCP connection so games keep running at full speed even on heavy map scenes with many scripts.
 
 ### How to Start Debugging
 
@@ -156,13 +157,13 @@ It uses Ruby 3.x bytecode-targeted `TracePoint`s (`target:` / `target_line:`) ov
 
 - **Breakpoints:**
   - Standard line breakpoints (can be added, edited, or removed live while the game is running).
-  - **Conditional breakpoints** (right-click → *Edit Breakpoint → Expression*, e.g. `i == 2` or `$game_party.gold > 100`).
-  - **Hit count breakpoints** (right-click → *Edit Breakpoint → Hit Count*, supporting `N`, `== N`, `>= N`, `> N`, `<= N`, `< N`, and `% N` such as `% 60`).
-  - **Logpoints** (right-click → *Add Logpoint*, e.g. `Pos: ({$game_player.x}, {$game_player.y})`) that print interpolated messages with clickable `file:line` links in the **Debug Console** without pausing the game.
+  - **Conditional breakpoints** (right-click → _Edit Breakpoint → Expression_, e.g. `i == 2` or `$game_party.gold > 100`).
+  - **Hit count breakpoints** (right-click → _Edit Breakpoint → Hit Count_, supporting `N`, `== N`, `>= N`, `> N`, `<= N`, `< N`, and `% N` such as `% 60`).
+  - **Logpoints** (right-click → _Add Logpoint_, e.g. `Pos: ({$game_player.x}, {$game_player.y})`) that print interpolated messages with clickable `file:line` links in the **Debug Console** without pausing the game.
 - **Execution Control:** `Continue` (`F5`), `Pause` (`F6`), `Step Over` (`F10`), `Step Into` (`F11`), `Step Out` (`Shift+F11`), `Restart`, and `Stop`.
 - **Exception Breakpoints:**
-  - **Uncaught Exceptions** *(enabled by default, zero runtime overhead)*: pauses right before an unhandled exception terminates the game, showing the full Call Stack and `$exception`, then propagates it to `ScriptLoader` on resume so the normal backtrace report is still generated.
-  - **Raised Exceptions (StandardError)** *(opt-in)*: breaks on every Ruby `StandardError` raised in project scripts, even if rescued.
+  - **Uncaught Exceptions** _(enabled by default, zero runtime overhead)_: pauses right before an unhandled exception terminates the game, showing the full Call Stack and `$exception`, then propagates it to `ScriptLoader` on resume so the normal backtrace report is still generated.
+  - **Raised Exceptions (StandardError)** _(opt-in)_: breaks on every Ruby `StandardError` raised in project scripts, even if rescued.
 - **Rich Variable Inspection & Inline Editing:**
   - **Locals**, **Self / Instance** (automatically including an expandable `self.class` entry for classes with `@instance` singletons or `@@class_variables`), and curated **Globals** (prioritizing `$game_*`, `$scene`, `$data_*`, `$DEBUG`/`$TEST`/`$BTEST`).
   - Recursive expandable trees in **Variables**, **Watch**, and **Debug Console** for Objects, Classes/Modules (displaying actual names plus `@ivars` and `@@cvars`), `Array` (with pagination for large collections), `Hash`, and `Struct`.
@@ -175,7 +176,9 @@ It uses Ruby 3.x bytecode-targeted `TracePoint`s (`target:` / `target_line:`) ov
 
 ### Configuration
 
-- **Extension Setting:** `rgssScriptEditor.gameplay.debugMuteAudioOnPause` (default: `true`) toggles automatic BGM muting while paused.
+- **Extension Settings:**
+  - `rgssScriptEditor.gameplay.debugMuteAudioOnPause` (default: `true`): automatically mute MKXP-Z BGM while paused at a breakpoint.
+  - `rgssScriptEditor.gameplay.debugIgnoreInternalGlobals` (default: `true`): hide Ruby internal globals (`$LOAD_PATH`, `$LOADED_FEATURES`, `$1..$9`, etc.) in the **Globals** scope and Debug Console completions. Disable to inspect every Ruby global.
 - **Optional `.vscode/launch.json`:**
 
 ```json
@@ -188,6 +191,7 @@ It uses Ruby 3.x bytecode-targeted `TracePoint`s (`target:` / `target_line:`) ov
       "name": "Debug RGSS Game (MKXP-Z)",
       "stopOnEntry": false,
       "muteAudioOnPause": true,
+      "ignoreInternalGlobals": true,
       "customArguments": []
     }
   ]
@@ -223,12 +227,12 @@ Alternatively, from the tree view's `...` menu or Command Palette you can save d
 
 You can configure `rgssScriptEditor.external.compileObfuscation` to control the output format of **Compile Enabled Scripts** (`Ctrl+F5`):
 
-| Mode | Output | Reconstructible Tree | Notes |
-| --- | --- | --- | --- |
-| `none` *(default)* | Multi-section bundle | Yes | Preserves folders, script names, and separators. |
-| `merge` | Single `Main` script | No | Concatenates all enabled scripts in order; removes folders, names, and separators. |
-| `encoded` | Single encoded `Main` script | No | Merges all enabled scripts and wraps them in a self-contained random-key XOR + Zlib + Base64 loader (compatible with RGSS1/2/3 and MKXP-Z with no Ruby gems). |
-| `custom` | Single transformed `Main` script | No | Merges all enabled scripts and runs them through an external command configured in `compileObfuscationCommand` (**trusted workspaces only**). |
+| Mode               | Output                           | Reconstructible Tree | Notes                                                                                                                                                         |
+| ------------------ | -------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `none` _(default)_ | Multi-section bundle             | Yes                  | Preserves folders, script names, and separators.                                                                                                              |
+| `merge`            | Single `Main` script             | No                   | Concatenates all enabled scripts in order; removes folders, names, and separators.                                                                            |
+| `encoded`          | Single encoded `Main` script     | No                   | Merges all enabled scripts and wraps them in a self-contained random-key XOR + Zlib + Base64 loader (compatible with RGSS1/2/3 and MKXP-Z with no Ruby gems). |
+| `custom`           | Single transformed `Main` script | No                   | Merges all enabled scripts and runs them through an external command configured in `compileObfuscationCommand` (**trusted workspaces only**).                 |
 
 > **Warning:** Bundles created with `merge`, `encoded`, or `custom` cannot reconstruct your folder/script tree if re-extracted, and runtime error backtraces will reference `Main` instead of individual `.rb` files. Always keep your development `./Scripts/` folder (and Git repository) as your source of truth.
 
@@ -240,7 +244,7 @@ The `custom` mode lets you plug any external script or tool into the compilation
 2. It executes `rgssScriptEditor.external.compileObfuscationCommand` (with `${input}`, `${output}`, and `${cwd}` replaced automatically).
 3. If the command exits with code `0`, the extension reads `${output}`, packages it as `Main` inside `Scripts.<ext>`, and deletes the temporary files.
 
-*(If you run **Create an Obfuscated Bundle File With Enabled Scripts → Custom** while `compileObfuscationCommand` is empty, VS Code will prompt you for a one-off command via an input box.)*
+_(If you run **Create an Obfuscated Bundle File With Enabled Scripts → Custom** while `compileObfuscationCommand` is empty, VS Code will prompt you for a one-off command via an input box.)_
 
 **Recommended folder convention:** store your custom compilation scripts inside `./.rgss-script-editor/compilation/` so they live alongside the extension's other project files and are automatically excluded when you remove `./.rgss-script-editor/` from your release build.
 
@@ -294,7 +298,7 @@ To avoid disrupting your development setup, always assemble your release in a **
    - `./Scripts/` (loose `.rb` files and `load_order.txt`)
    - `./.rgss-script-editor/` (backups, logs, `dist/`, and any custom `compilation/` scripts)
    - `.git/`, `.vscode/`, `.ruby-version`, and any other editor/VCS metadata
-4. *(Optional, RPG Maker encrypted archive)* If you want to pack assets into `Game.rgssad` / `Game.rgss2a` / `Game.rgss3a`, open the **release folder** in RPG Maker after step 2 and run **File -> Compress Game Data**.
+4. _(Optional, RPG Maker encrypted archive)_ If you want to pack assets into `Game.rgssad` / `Game.rgss2a` / `Game.rgss3a`, open the **release folder** in RPG Maker after step 2 and run **File -> Compress Game Data**.
 5. Launch the game directly from the **release folder** (`Game.exe` or `mkxp-z`) to confirm it starts cleanly without `./Scripts/`.
 
 ### 4. Continue Developing

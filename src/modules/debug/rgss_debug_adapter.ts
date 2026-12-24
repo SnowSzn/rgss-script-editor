@@ -66,6 +66,7 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
   private _projectRoot = '';
   private _stopOnEntry = false;
   private _muteAudioOnPause = true;
+  private _ignoreInternalGlobals = true;
   private _transport?: DebugTransportServer;
   private _transportDisposables: vscode.Disposable[] = [];
   private _gameSessionId?: string;
@@ -228,6 +229,10 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       typeof request.arguments?.muteAudioOnPause === 'boolean'
         ? request.arguments.muteAudioOnPause
         : config.configDebugMuteAudioOnPause();
+    this._ignoreInternalGlobals =
+      typeof request.arguments?.ignoreInternalGlobals === 'boolean'
+        ? request.arguments.ignoreInternalGlobals
+        : config.configDebugIgnoreInternalGlobals();
     const extraArgs: string[] | undefined = Array.isArray(
       request.arguments?.customArguments
     )
@@ -268,6 +273,7 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
         cmd: 'configDone',
         stop_on_entry: this._stopOnEntry,
         mute_audio_on_pause: this._muteAudioOnPause,
+        ignore_internal_globals: this._ignoreInternalGlobals,
       });
     }
 
@@ -399,6 +405,7 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
         cmd: 'configDone',
         stop_on_entry: this._stopOnEntry,
         mute_audio_on_pause: this._muteAudioOnPause,
+        ignore_internal_globals: this._ignoreInternalGlobals,
       });
     }
     this._sendResponse(request);
