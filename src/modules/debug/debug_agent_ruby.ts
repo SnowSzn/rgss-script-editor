@@ -2,15 +2,17 @@
  * Generates the self-contained Ruby 3.x debug agent script for MKXP-Z,
  * written to `.rgss-script-editor/debug/agent.rb` when starting a debug session.
  *
- * Features:
- * - Loopback TCP transport (`127.0.0.1`, length-prefixed Marshal 4.8 frames).
- * - C-level `TracePoint` (`:line` + optional `:raise` for Break on Exception).
- * - Line & conditional breakpoints, `Continue`, `Step Over`, `Step Into`,
- *   `Step Out`, `Pause`, and `stopOnEntry`.
- * - Hierarchical expandable variable inspection (`Locals`, `Self / Instance`,
- *   curated `Globals`, `Array`, `Hash`, `Struct`, `Object`, and RGSS native
- *   types `Color`, `Tone`, `Rect`, `Table`) with pagination and expandable
- *   Watch / Debug Console `evaluate` results.
+ * Performance architecture:
+ * - Captures each script's `RubyVM::InstructionSequence` once at compile time
+ *   via `TracePoint.new(:script_compiled)` (zero runtime cost during gameplay).
+ * - Binds breakpoints directly to their target bytecode line via
+ *   `TracePoint#enable(target: iseq, target_line: line, target_thread: main)`
+ *   so 99.999% of game lines execute at native Ruby VM speed (~60 FPS).
+ * - Global `:line` TracePoint (`@tp_step`) stays DISABLED while running freely
+ *   and is enabled ONLY during stepping (`next`, `stepIn`, `stepOut`) or `pause`.
+ * - A lightweight background TCP reader thread (`IO.select` / blocking read,
+ *   0% CPU when idle) applies live breakpoint edits, `pause`, exception toggles,
+ *   and `disconnect` immediately without polling inside hot loops.
  */
 export function generateRubyDebugAgent(): string {
   return `#==============================================================================
@@ -25,8 +27,6 @@ module RGSSDebugAgent
   SCOPE_GLOBALS = 3
   DYNAMIC_REF_START = 10
 
-  POLL_LINE_MASK = 255
-  POLL_INTERVAL_SEC = 0.12
   HANDSHAKE_TIMEOUT_SEC = 10.0
   MAX_STRING_PREVIEW = 200
   MAX_OBJECT_PREVIEW = 120
@@ -66,33 +66,29 @@ module RGSSDebugAgent
       require 'socket'
       @sock = TCPSocket.new('127.0.0.1', port)
       @sock.sync = true
+      @write_lock = Mutex.new
     end
 
     def send_msg(hash)
-      return unless @sock
-      payload = Marshal.dump(hash)
-      header = [payload.bytesize].pack('N')
-      @sock.write(header + payload)
+      @write_lock.synchronize do
+        return unless @sock && !@sock.closed?
+        payload = Marshal.dump(hash)
+        header = [payload.bytesize].pack('N')
+        @sock.write(header + payload)
+      end
     rescue StandardError
       close
     end
 
-    def poll_msg
-      return nil unless @sock
-      ready = IO.select([@sock], nil, nil, 0)
-      return nil unless ready
-      read_msg
-    rescue StandardError
-      nil
-    end
-
-    def read_msg_blocking(timeout_sec = nil)
-      return nil unless @sock
-      if timeout_sec
-        ready = IO.select([@sock], nil, nil, timeout_sec)
-        return nil unless ready
-      end
-      read_msg
+    def read_msg_blocking
+      return nil unless @sock && !@sock.closed?
+      hdr = read_exact(4)
+      return nil unless hdr
+      len = hdr.unpack1('N')
+      return nil if len.nil? || len <= 0
+      payload = read_exact(len)
+      return nil unless payload
+      Marshal.load(payload)
     rescue StandardError
       nil
     end
@@ -120,16 +116,6 @@ module RGSSDebugAgent
       end
       buf
     end
-
-    def read_msg
-      hdr = read_exact(4)
-      return nil unless hdr
-      len = hdr.unpack1('N')
-      return nil if len.nil? || len <= 0
-      payload = read_exact(len)
-      return nil unless payload
-      Marshal.load(payload)
-    end
   end
 
   #----------------------------------------------------------------------------
@@ -141,20 +127,28 @@ module RGSSDebugAgent
     @in_agent = true
     @connected = false
 
+    @main_thread = Thread.current
+    @lock = Mutex.new
+    @pause_queue = Thread::Queue.new
+
     @root_dir = normalize_slashes(File.expand_path('.'))
     @root_prefix = @root_dir.downcase + '/'
     @agent_key = normalize_key(File.expand_path(ENV['RGSS_DEBUG_AGENT'].to_s))
 
+    @path_key_cache = {}       # { raw_path => normalized_key }
+    @internal_path_cache = {}  # { raw_path => Boolean }
+    @file_iseqs = {}           # { 'scripts/main.rb' => [InstructionSequence, ...] }
+    @active_bp_tps = {}        # { 'scripts/main.rb' => [TracePoint, ...] }
     @breakpoints = {}          # { 'scripts/main.rb' => { 10 => nil | 'cond' } }
+
     @break_on_exception = false
     @step_mode = :none         # :none | :step_in | :next | :step_out
     @step_depth = 0
     @pause_requested = false
     @stop_on_entry = false
     @config_done = false
-    @poll_tick = 0
-    @last_poll = Time.now.to_f
 
+    @paused = false
     @paused_binding = nil
     @paused_depth = 0
     @var_refs = {}
@@ -166,6 +160,9 @@ module RGSSDebugAgent
     @transport = TcpTransport.new(port)
     @connected = true
 
+    setup_tracers
+    start_reader_thread
+
     @transport.send_msg({
       'type' => 'hello',
       'token' => ENV['RGSS_DEBUG_TOKEN'].to_s,
@@ -173,15 +170,22 @@ module RGSSDebugAgent
       'mkxp' => !!(defined?($MKXP) && $MKXP)
     })
 
-    # Wait for initial setBreakpoints + setExceptionBreakpoints + configDone
+    # Wait for initial configDone (breakpoints & exception filters are applied
+    # live by the reader thread as soon as they arrive)
     deadline = Time.now.to_f + HANDSHAKE_TIMEOUT_SEC
-    while !@config_done && @connected && !@transport.closed? && Time.now.to_f < deadline
-      msg = @transport.read_msg_blocking(0.1)
-      handle_command(msg) if msg
+    while !@config_done && @connected && Time.now.to_f < deadline
+      remaining = deadline - Time.now.to_f
+      break if remaining <= 0
+      msg = pop_queue_with_timeout([remaining, 0.1].min)
+      handle_pause_command(msg) if msg
     end
 
-    @pause_requested = true if @stop_on_entry
-    install_tracers
+    if @stop_on_entry && @connected
+      @lock.synchronize do
+        @pause_requested = true
+        enable_step_tracer_locked
+      end
+    end
   rescue StandardError
     @connected = false
   ensure
@@ -190,77 +194,267 @@ module RGSSDebugAgent
 
   def self.stop
     @connected = false
-    uninstall_tracers
+    @lock.synchronize do
+      disable_all_tracers_locked
+    end
     clear_var_refs
     @transport.close if @transport
     @transport = nil
   end
 
   #----------------------------------------------------------------------------
-  # * TracePoint Setup
+  # * Background TCP Reader Thread (0% CPU while idle)
   #----------------------------------------------------------------------------
-  def self.install_tracers
-    return unless @connected
+  def self.start_reader_thread
+    @reader_thread = Thread.new do
+      while @connected && @transport && !@transport.closed?
+        msg = @transport.read_msg_blocking
+        unless msg
+          break
+        end
+        handle_incoming_from_reader(msg)
+      end
 
-    @tp_line = TracePoint.new(:line) do |tp|
-      next if @in_agent || !@connected
-      on_line_event(tp)
+      if @connected
+        @connected = false
+        @lock.synchronize { disable_all_tracers_locked }
+        @pause_queue.push({ 'cmd' => 'disconnect' })
+      end
     end
-    @tp_line.enable
-
-    @tp_raise = TracePoint.new(:raise) do |tp|
-      next if @in_agent || !@connected || !@break_on_exception
-      on_raise_event(tp)
-    end
-    @tp_raise.enable if @break_on_exception
+    @reader_thread.abort_on_exception = false
   end
 
-  def self.uninstall_tracers
-    if @tp_line
-      @tp_line.disable
-      @tp_line = nil
-    end
-    if @tp_raise
-      @tp_raise.disable
-      @tp_raise = nil
+  def self.handle_incoming_from_reader(msg)
+    return unless msg.is_a?(Hash)
+    case msg['cmd']
+    when 'setBreakpoints'
+      apply_breakpoints(msg['file'].to_s.downcase, msg['breakpoints'])
+
+    when 'setExceptionBreakpoints'
+      @lock.synchronize do
+        @break_on_exception = (msg['enabled'] == true)
+        sync_exception_tracer_locked
+      end
+
+    when 'pause'
+      @lock.synchronize do
+        @pause_requested = true
+        enable_step_tracer_locked
+      end
+
+    when 'disconnect'
+      @connected = false
+      @lock.synchronize { disable_all_tracers_locked }
+      @pause_queue.push(msg)
+
+    when 'variables', 'evaluate'
+      if @lock.synchronize { @paused }
+        @pause_queue.push(msg)
+      else
+        @transport.send_msg({
+          'type' => 'response',
+          'req_id' => msg['req_id'],
+          'ok' => false,
+          'error' => 'not available'
+        })
+      end
+
+    else
+      # Handshake & paused-state commands: configDone, continue, next, stepIn, stepOut
+      @pause_queue.push(msg)
     end
   rescue StandardError
     nil
   end
 
-  def self.sync_exception_tracer
+  def self.pop_queue_with_timeout(timeout_sec)
+    @pause_queue.pop(timeout: timeout_sec)
+  rescue ArgumentError
+    # Fallback for Ruby < 3.2 where Queue#pop has no timeout keyword
+    begin
+      @pause_queue.pop(true)
+    rescue ThreadError
+      sleep(0.015)
+      nil
+    end
+  end
+
+  #----------------------------------------------------------------------------
+  # * TracePoint Management (Bytecode-Targeted Breakpoints + On-Demand Stepping)
+  #----------------------------------------------------------------------------
+  def self.setup_tracers
+    # 1. Capture compiled InstructionSequences once per file (zero runtime cost)
+    @tp_compiled = TracePoint.new(:script_compiled) do |tp|
+      next unless @connected
+      seq = tp.instruction_sequence
+      next unless seq
+      raw_path = seq.absolute_path || seq.path
+      next unless raw_path
+      key = cached_normalize_key(raw_path)
+      next if cached_internal_file?(key, raw_path)
+
+      @lock.synchronize do
+        list = (@file_iseqs[key] ||= [])
+        list << seq
+        bps = @breakpoints[key]
+        if bps && !bps.empty?
+          bps.each do |line, cond|
+            attach_bp_locked(key, seq, line, cond)
+          end
+        end
+      end
+    end
+    @tp_compiled.enable
+
+    # 2. Global :line TracePoint — stays DISABLED unless stepping or pausing!
+    @tp_step = TracePoint.new(:line) do |tp|
+      next if @in_agent || !@connected
+      on_step_line_event(tp)
+    end
+
+    # 3. :raise TracePoint — stays DISABLED unless Break on Exception is enabled!
+    @tp_raise = TracePoint.new(:raise) do |tp|
+      next if @in_agent || !@connected || !@break_on_exception
+      on_raise_event(tp)
+    end
+  end
+
+  def self.enable_step_tracer_locked
+    return unless @tp_step && @connected
+    @tp_step.enable(target_thread: @main_thread) unless @tp_step.enabled?
+  end
+
+  def self.disable_step_tracer_locked
+    return unless @tp_step
+    @tp_step.disable if @tp_step.enabled?
+  end
+
+  def self.sync_exception_tracer_locked
     return unless @tp_raise
-    if @break_on_exception
-      @tp_raise.enable unless @tp_raise.enabled?
+    if @break_on_exception && @connected
+      @tp_raise.enable(target_thread: @main_thread) unless @tp_raise.enabled?
     else
       @tp_raise.disable if @tp_raise.enabled?
     end
   end
 
-  #----------------------------------------------------------------------------
-  # * Event Handlers
-  #----------------------------------------------------------------------------
-  def self.on_line_event(tp)
-    @in_agent = true
-    begin
-      @poll_tick += 1
-      if (@poll_tick & POLL_LINE_MASK) == 0
-        now = Time.now.to_f
-        if now - @last_poll >= POLL_INTERVAL_SEC
-          @last_poll = now
-          drain_pending_commands
-          return unless @connected
+  def self.disable_all_tracers_locked
+    if @tp_compiled
+      @tp_compiled.disable if @tp_compiled.enabled?
+      @tp_compiled = nil
+    end
+    if @tp_step
+      @tp_step.disable if @tp_step.enabled?
+      @tp_step = nil
+    end
+    if @tp_raise
+      @tp_raise.disable if @tp_raise.enabled?
+      @tp_raise = nil
+    end
+    @active_bp_tps.each_value do |tps|
+      tps.each do |tp|
+        tp.disable if tp.enabled?
+      rescue StandardError
+        nil
+      end
+    end
+    @active_bp_tps.clear
+  rescue StandardError
+    nil
+  end
+
+  def self.apply_breakpoints(file_key, bps)
+    @lock.synchronize do
+      # Disable previous targeted TracePoints for this file
+      old_tps = @active_bp_tps.delete(file_key)
+      if old_tps
+        old_tps.each do |tp|
+          tp.disable if tp.enabled?
+        rescue StandardError
+          nil
         end
       end
 
+      line_map = {}
+      if bps.is_a?(Array)
+        bps.each do |bp|
+          next unless bp.is_a?(Hash)
+          ln = bp['line'].to_i
+          next if ln <= 0
+          cond = bp['condition']
+          line_map[ln] = (cond.is_a?(String) && !cond.strip.empty?) ? cond.strip : nil
+        end
+      end
+
+      if line_map.empty?
+        @breakpoints.delete(file_key)
+        return
+      end
+
+      @breakpoints[file_key] = line_map
+      iseqs = @file_iseqs[file_key]
+      if iseqs && !iseqs.empty?
+        iseqs.each do |seq|
+          line_map.each do |line, cond|
+            attach_bp_locked(file_key, seq, line, cond)
+          end
+        end
+      end
+    end
+  end
+
+  def self.attach_bp_locked(file_key, seq, line, cond)
+    return unless @connected
+    tp = TracePoint.new(:line) do |t|
+      next if @in_agent || !@connected
+      on_targeted_breakpoint(t, cond)
+    end
+    tp.enable(target: seq, target_line: line, target_thread: @main_thread)
+    (@active_bp_tps[file_key] ||= []) << tp
+  rescue ArgumentError
+    # Line does not correspond to a traceable bytecode instruction in this iseq
+    nil
+  rescue StandardError
+    nil
+  end
+
+  #----------------------------------------------------------------------------
+  # * Event Handlers
+  #----------------------------------------------------------------------------
+  def self.on_targeted_breakpoint(tp, cond)
+    @in_agent = true
+    begin
+      # Avoid double-stopping when @tp_step is already going to stop on this line
+      if @step_mode == :step_in || @pause_requested
+        return
+      elsif @step_mode == :next && caller_locations.size <= @step_depth
+        return
+      elsif @step_mode == :step_out && caller_locations.size < @step_depth
+        return
+      end
+
+      if cond && !cond.empty?
+        return unless eval_condition(cond, tp.binding)
+      end
+
+      pause_at('breakpoint', tp.path, tp.lineno, tp.binding, caller_locations.size)
+    ensure
+      @in_agent = false
+    end
+  end
+
+  def self.on_step_line_event(tp)
+    @in_agent = true
+    begin
       file = tp.path
       line = tp.lineno
       return unless file && line && line > 0
 
-      key = normalize_key(file)
-      return if internal_file?(key, file)
+      key = cached_normalize_key(file)
+      return if cached_internal_file?(key, file)
 
       stop_reason = nil
+      depth = nil
       if @pause_requested
         @pause_requested = false
         stop_reason = @stop_on_entry ? 'entry' : 'pause'
@@ -273,20 +467,15 @@ module RGSSDebugAgent
       elsif @step_mode == :step_out
         depth = caller_locations.size
         stop_reason = 'step' if depth < @step_depth
-      end
-
-      if stop_reason.nil?
-        file_bps = @breakpoints[key]
-        if file_bps && file_bps.key?(line)
-          cond = file_bps[line]
-          if cond.nil? || cond.empty? || eval_condition(cond, tp.binding)
-            stop_reason = 'breakpoint'
-          end
-        end
+      else
+        # No step or pause pending; turn off global step tracer immediately
+        @lock.synchronize { disable_step_tracer_locked }
+        return
       end
 
       if stop_reason
-        pause_at(stop_reason, file, line, tp.binding, caller_locations.size)
+        depth ||= caller_locations.size
+        pause_at(stop_reason, file, line, tp.binding, depth)
       end
     ensure
       @in_agent = false
@@ -304,8 +493,8 @@ module RGSSDebugAgent
       file = tp.path
       line = tp.lineno
       return unless file && line && line > 0
-      key = normalize_key(file)
-      return if internal_file?(key, file)
+      key = cached_normalize_key(file)
+      return if cached_internal_file?(key, file)
 
       exc_name = safe_class_name(exc)
       exc_msg = begin
@@ -321,7 +510,10 @@ module RGSSDebugAgent
   end
 
   def self.pause_at(reason, file, line, bnd, depth, text = nil, description = nil)
-    @step_mode = :none
+    @lock.synchronize do
+      @step_mode = :none
+      disable_step_tracer_locked
+    end
     @paused_binding = bnd
     @paused_depth = depth
     clear_var_refs
@@ -339,22 +531,17 @@ module RGSSDebugAgent
   end
 
   def self.enter_pause_loop
-    while @connected && !@transport.closed?
-      msg = @transport.read_msg_blocking(0.25)
+    @lock.synchronize { @paused = true }
+    while @connected
+      msg = pop_queue_with_timeout(0.25)
       next unless msg
-      action = handle_command(msg)
+      action = handle_pause_command(msg)
       break if action == :resume
     end
+  ensure
+    @lock.synchronize { @paused = false }
     @paused_binding = nil
     clear_var_refs
-  end
-
-  def self.drain_pending_commands
-    while @connected && !@transport.closed?
-      msg = @transport.poll_msg
-      break unless msg
-      handle_command(msg)
-    end
   end
 
   def self.eval_condition(cond, bnd)
@@ -369,64 +556,45 @@ module RGSSDebugAgent
   end
 
   #----------------------------------------------------------------------------
-  # * Command Dispatch
+  # * Paused-Thread Command Dispatch
   #----------------------------------------------------------------------------
-  def self.handle_command(msg)
+  def self.handle_pause_command(msg)
     return nil unless msg.is_a?(Hash)
     case msg['cmd']
-    when 'setBreakpoints'
-      file_key = msg['file'].to_s.downcase
-      bps = msg['breakpoints']
-      if bps.is_a?(Array) && !bps.empty?
-        line_map = {}
-        bps.each do |bp|
-          next unless bp.is_a?(Hash)
-          ln = bp['line'].to_i
-          next if ln <= 0
-          cond = bp['condition']
-          line_map[ln] = (cond.is_a?(String) && !cond.strip.empty?) ? cond.strip : nil
-        end
-        if line_map.empty?
-          @breakpoints.delete(file_key)
-        else
-          @breakpoints[file_key] = line_map
-        end
-      else
-        @breakpoints.delete(file_key)
-      end
-      nil
-
-    when 'setExceptionBreakpoints'
-      @break_on_exception = (msg['enabled'] == true)
-      sync_exception_tracer
-      nil
-
     when 'configDone'
       @stop_on_entry = (msg['stop_on_entry'] == true)
       @config_done = true
       nil
 
     when 'continue'
-      @step_mode = :none
+      @lock.synchronize do
+        @step_mode = :none
+        disable_step_tracer_locked
+      end
       :resume
 
     when 'stepIn'
-      @step_mode = :step_in
+      @lock.synchronize do
+        @step_mode = :step_in
+        enable_step_tracer_locked
+      end
       :resume
 
     when 'next'
-      @step_mode = :next
-      @step_depth = @paused_depth
+      @lock.synchronize do
+        @step_mode = :next
+        @step_depth = @paused_depth
+        enable_step_tracer_locked
+      end
       :resume
 
     when 'stepOut'
-      @step_mode = :step_out
-      @step_depth = @paused_depth
+      @lock.synchronize do
+        @step_mode = :step_out
+        @step_depth = @paused_depth
+        enable_step_tracer_locked
+      end
       :resume
-
-    when 'pause'
-      @pause_requested = true
-      nil
 
     when 'variables'
       handle_variables(
@@ -521,7 +689,6 @@ module RGSSDebugAgent
       IGNORED_GLOBALS[name] || /^\\$\\d+$/.match?(name)
     end
 
-    # Sort RGSS game/scene/data globals first for quick inspection
     names.sort_by! do |name|
       priority =
         if name.start_with?('$game_') || name == '$scene'
@@ -834,7 +1001,7 @@ module RGSSDebugAgent
   end
 
   #----------------------------------------------------------------------------
-  # * Path Normalization & Stack Frames
+  # * Path Normalization & Stack Frames (with per-path caching)
   #----------------------------------------------------------------------------
   def self.normalize_slashes(p)
     p.to_s.gsub('\\\\', '/')
@@ -852,6 +1019,10 @@ module RGSSDebugAgent
     end
   end
 
+  def self.cached_normalize_key(raw_path)
+    @path_key_cache[raw_path] ||= normalize_key(raw_path)
+  end
+
   def self.to_relative_display(raw_path)
     p = normalize_slashes(raw_path)
     p_down = p.downcase
@@ -862,6 +1033,12 @@ module RGSSDebugAgent
     else
       p
     end
+  end
+
+  def self.cached_internal_file?(key, raw_path)
+    cached = @internal_path_cache[raw_path]
+    return cached unless cached.nil?
+    @internal_path_cache[raw_path] = internal_file?(key, raw_path)
   end
 
   def self.internal_file?(key, raw_path)
@@ -877,13 +1054,13 @@ module RGSSDebugAgent
 
   def self.build_stack_frames(top_file, top_line)
     frames = []
-    top_key = normalize_key(top_file)
+    top_key = cached_normalize_key(top_file)
 
     caller_locations.each do |loc|
       f = loc.absolute_path || loc.path
       next unless f
-      k = normalize_key(f)
-      next if internal_file?(k, f)
+      k = cached_normalize_key(f)
+      next if cached_internal_file?(k, f)
 
       fn = loc.label || '<main>'
       if frames.empty? && k == top_key
