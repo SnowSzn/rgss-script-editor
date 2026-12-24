@@ -114,6 +114,12 @@ export type AgentOutboundMessage =
       cmd: 'evaluate';
       req_id: number;
       expr: string;
+    }
+  | {
+      cmd: 'completions';
+      req_id: number;
+      text: string;
+      column: number;
     };
 
 /**

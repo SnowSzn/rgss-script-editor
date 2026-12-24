@@ -134,6 +134,9 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
         case 'evaluate':
           await this._handleEvaluate(request);
           break;
+        case 'completions':
+          await this._handleCompletions(request);
+          break;
         case 'continue':
           this._lastFrames = [];
           this._transport?.send({ cmd: 'continue' });
@@ -182,6 +185,7 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       supportsHitConditionalBreakpoints: true,
       supportsLogPoints: true,
       supportsSetVariable: true,
+      supportsCompletionsRequest: true,
       supportsEvaluateForHovers: true,
       supportsTerminateRequest: true,
       supportsSingleThreadExecutionRequests: false,
@@ -563,6 +567,28 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
     this._sendResponse(request, resultBody);
   }
 
+  private async _handleCompletions(request: DapRequest): Promise<void> {
+    const text = String(request.arguments?.text ?? '');
+    const column = Number(request.arguments?.column ?? text.length + 1);
+    if (!this._transport) {
+      this._sendResponse(request, { targets: [] });
+      return;
+    }
+
+    try {
+      const body = await this._sendAgentRequest((req_id) => ({
+        cmd: 'completions',
+        req_id,
+        text,
+        column,
+      }));
+      const targets = Array.isArray(body.targets) ? body.targets : [];
+      this._sendResponse(request, { targets });
+    } catch {
+      this._sendResponse(request, { targets: [] });
+    }
+  }
+
   private async _handleDisconnect(request: DapRequest): Promise<void> {
     this._transport?.send({ cmd: 'disconnect' });
     this._sendResponse(request);
@@ -636,6 +662,7 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
           value: string;
         }
       | { cmd: 'evaluate'; req_id: number; expr: string }
+      | { cmd: 'completions'; req_id: number; text: string; column: number }
   ): Promise<Record<string, any>> {
     return new Promise((resolve, reject) => {
       if (!this._transport) {

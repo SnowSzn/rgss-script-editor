@@ -259,6 +259,18 @@ module RGSSDebugAgent
       @lock.synchronize { disable_all_tracers_locked }
       push_pause_command(msg)
 
+    when 'completions'
+      if @lock.synchronize { @paused }
+        push_pause_command(msg)
+      else
+        @transport.send_msg({
+          'type' => 'response',
+          'req_id' => msg['req_id'],
+          'ok' => true,
+          'body' => { 'targets' => [] }
+        })
+      end
+
     when 'variables', 'setVariable', 'evaluate'
       if @lock.synchronize { @paused }
         push_pause_command(msg)
@@ -752,6 +764,10 @@ module RGSSDebugAgent
 
     when 'evaluate'
       handle_evaluate(msg['req_id'], msg['expr'].to_s)
+      nil
+
+    when 'completions'
+      handle_completions(msg['req_id'], msg['text'].to_s, msg['column'].to_i)
       nil
 
     when 'disconnect'
@@ -1309,6 +1325,109 @@ module RGSSDebugAgent
         raise "Cannot modify property '#{name}'"
       end
     end
+  end
+
+  def self.handle_completions(req_id, text, column)
+    targets = []
+    if @paused_binding
+      col = column > 0 ? [column - 1, text.length].min : text.length
+      before = text[0, col] || ''
+      targets = compute_completions(before, @paused_binding)
+    end
+
+    @transport.send_msg({
+      'type' => 'response',
+      'req_id' => req_id,
+      'ok' => true,
+      'body' => { 'targets' => targets }
+    })
+  rescue StandardError
+    @transport.send_msg({
+      'type' => 'response',
+      'req_id' => req_id,
+      'ok' => true,
+      'body' => { 'targets' => [] }
+    })
+  end
+
+  def self.compute_completions(before, bnd)
+    max_items = 60
+    # 1. Member access completion: safe_receiver.prefix
+    if (m = /((?:\\$|@@?)?[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_?!]*)*)\\.([A-Za-z0-9_?!]*)$/.match(before))
+      recv_expr = m[1]
+      prefix = m[2]
+      recv = begin
+        eval(recv_expr, bnd)
+      rescue StandardError
+        return []
+      end
+      own_methods = recv.methods(false).map(&:to_s)
+      all_methods = recv.methods(true).map(&:to_s)
+      own_set = {}
+      own_methods.each { |n| own_set[n] = true }
+      matched = all_methods.select { |n| n.start_with?(prefix) && /^[A-Za-z_]/.match?(n) }
+      matched.uniq!
+      matched.sort_by! { |n| [own_set[n] ? 0 : 1, n] }
+      return matched.first(max_items).map { |n| { 'label' => n, 'type' => 'method' } }
+    end
+
+    # 2. Global variable completion: $prefix
+    if (m = /(\\$[A-Za-z0-9_]*)$/.match(before))
+      prefix = m[1]
+      names = global_variables.map(&:to_s).select do |n|
+        n.start_with?(prefix) && !IGNORED_GLOBALS[n] && !/^\\$\\d+$/.match?(n)
+      end
+      names.sort!
+      return names.first(max_items).map { |n| { 'label' => n, 'type' => 'variable' } }
+    end
+
+    # 3. Class variable completion: @@prefix
+    if (m = /(@@[A-Za-z0-9_]*)$/.match(before))
+      prefix = m[1]
+      slf = bnd.receiver
+      mod = slf.is_a?(Module) ? slf : slf.class
+      names = safe_class_variables(mod).map(&:to_s).select { |n| n.start_with?(prefix) }
+      names.sort!
+      return names.first(max_items).map { |n| { 'label' => n, 'type' => 'field' } }
+    end
+
+    # 4. Instance variable completion: @prefix
+    if (m = /(@[A-Za-z0-9_]*)$/.match(before))
+      prefix = m[1]
+      slf = bnd.receiver
+      names = slf.respond_to?(:instance_variables) ? slf.instance_variables.map(&:to_s) : []
+      names = names.select { |n| n.start_with?(prefix) }.sort
+      return names.first(max_items).map { |n| { 'label' => n, 'type' => 'field' } }
+    end
+
+    # 5. Constant / Class / Module completion: UppercasePrefix
+    if (m = /([A-Z][A-Za-z0-9_]*)$/.match(before))
+      prefix = m[1]
+      names = Object.constants.map(&:to_s).select { |n| n.start_with?(prefix) }.sort
+      return names.first(max_items).map { |n| { 'label' => n, 'type' => 'class' } }
+    end
+
+    # 6. Local variable + receiver method completion
+    if (m = /([a-z_][A-Za-z0-9_?!]*)$/.match(before))
+      prefix = m[1]
+      out = []
+      seen = {}
+      bnd.local_variables.map(&:to_s).sort.each do |n|
+        next unless n.start_with?(prefix)
+        seen[n] = true
+        out << { 'label' => n, 'type' => 'variable' }
+      end
+      slf = bnd.receiver
+      methods_list = (slf.methods(false) + slf.private_methods(false)).map(&:to_s).uniq.sort
+      methods_list.each do |n|
+        next if seen[n] || !n.start_with?(prefix) || !/^[a-z_]/.match?(n)
+        out << { 'label' => n, 'type' => 'method' }
+        break if out.size >= max_items
+      end
+      return out
+    end
+
+    []
   end
 
   def self.handle_evaluate(req_id, expr)
