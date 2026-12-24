@@ -873,6 +873,39 @@ module RGSSDebugAgent
       return vars
     end
 
+    if defined?(Sprite) && obj.is_a?(Sprite)
+      return expand_rgss_object(
+        obj,
+        %w[x y z ox oy zoom_x zoom_y angle mirror visible opacity blend_type bitmap src_rect viewport color tone]
+      )
+    end
+
+    if defined?(Viewport) && obj.is_a?(Viewport)
+      return expand_rgss_object(
+        obj,
+        %w[rect z ox oy visible color tone]
+      )
+    end
+
+    if defined?(Window) && obj.is_a?(Window)
+      return expand_rgss_object(
+        obj,
+        %w[x y z width height ox oy visible active opacity back_opacity contents_opacity openness padding windowskin contents viewport tone]
+      )
+    end
+
+    if defined?(Bitmap) && obj.is_a?(Bitmap)
+      return expand_rgss_object(obj, %w[width height rect font])
+    end
+
+    if defined?(Font) && obj.is_a?(Font)
+      return expand_rgss_object(
+        obj,
+        %w[name size bold italic outline shadow color out_color],
+        false
+      )
+    end
+
     if obj.is_a?(Struct)
       obj.members.each do |member|
         vars << serialize_var(member.to_s, obj[member])
@@ -1021,6 +1054,26 @@ module RGSSDebugAgent
       }
     end
 
+    if defined?(Sprite) && val.is_a?(Sprite)
+      return describe_rgss_sprite(val, cls)
+    end
+
+    if defined?(Viewport) && val.is_a?(Viewport)
+      return describe_rgss_viewport(val, cls)
+    end
+
+    if defined?(Window) && val.is_a?(Window)
+      return describe_rgss_window(val, cls)
+    end
+
+    if defined?(Bitmap) && val.is_a?(Bitmap)
+      return describe_rgss_bitmap(val, cls)
+    end
+
+    if defined?(Font) && val.is_a?(Font)
+      return describe_rgss_font(val, cls)
+    end
+
     if val.is_a?(Struct)
       return {
         'value' => "#<#{cls}>",
@@ -1156,10 +1209,18 @@ module RGSSDebugAgent
         target[matched] = new_val
       elsif (defined?(Color) && target.is_a?(Color)) ||
             (defined?(Tone) && target.is_a?(Tone)) ||
-            (defined?(Rect) && target.is_a?(Rect))
-        setter = "#{name}="
-        raise "Cannot modify property '#{name}'" unless target.respond_to?(setter)
-        target.public_send(setter, new_val)
+            (defined?(Rect) && target.is_a?(Rect)) ||
+            (defined?(Sprite) && target.is_a?(Sprite)) ||
+            (defined?(Viewport) && target.is_a?(Viewport)) ||
+            (defined?(Window) && target.is_a?(Window)) ||
+            (defined?(Font) && target.is_a?(Font))
+        if name.start_with?('@') && !name.start_with?('@@')
+          target.instance_variable_set(name.to_sym, new_val)
+        else
+          setter = "#{name}="
+          raise "Cannot modify property '#{name}'" unless target.respond_to?(setter)
+          target.public_send(setter, new_val)
+        end
       elsif defined?(Table) && target.is_a?(Table)
         m = /^\\[(\\d+)\\]$/.match(name)
         raise "Cannot modify property '#{name}'" unless m
@@ -1210,6 +1271,111 @@ module RGSSDebugAgent
       'ok' => false,
       'error' => "#{e.class}: #{e.message}"
     })
+  end
+
+  def self.rgss_disposed?(obj)
+    obj.respond_to?(:disposed?) && obj.disposed?
+  rescue StandardError
+    false
+  end
+
+  def self.expand_rgss_object(obj, props, check_disposed = true)
+    vars = []
+    disposed = check_disposed && rgss_disposed?(obj)
+    vars << serialize_var('disposed?', disposed) if check_disposed && obj.respond_to?(:disposed?)
+    unless disposed
+      props.each do |prop|
+        next unless obj.respond_to?(prop)
+        val = begin
+          obj.public_send(prop)
+        rescue StandardError => e
+          "<error: #{e.message}>"
+        end
+        vars << serialize_var(prop, val)
+      end
+    end
+    if obj.respond_to?(:instance_variables)
+      obj.instance_variables.sort.each do |ivar|
+        val = begin
+          obj.instance_variable_get(ivar)
+        rescue StandardError => e
+          "<error: #{e.message}>"
+        end
+        vars << serialize_var(ivar.to_s, val)
+      end
+    end
+    vars
+  end
+
+  def self.describe_rgss_sprite(val, cls)
+    summary =
+      if rgss_disposed?(val)
+        "#<#{cls} (disposed)>"
+      else
+        x = val.respond_to?(:x) ? val.x : '?'
+        y = val.respond_to?(:y) ? val.y : '?'
+        z = val.respond_to?(:z) ? val.z : '?'
+        vis = val.respond_to?(:visible) ? val.visible : '?'
+        "#<#{cls} (x=#{x}, y=#{y}, z=#{z}, vis=#{vis})>"
+      end
+    { 'value' => summary, 'type' => cls, 'ref' => register_var_ref(val) }
+  rescue StandardError
+    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_var_ref(val) }
+  end
+
+  def self.describe_rgss_viewport(val, cls)
+    summary =
+      if rgss_disposed?(val)
+        "#<#{cls} (disposed)>"
+      else
+        r = val.respond_to?(:rect) ? val.rect : nil
+        r_str = r ? "#{r.x},#{r.y},#{r.width}x#{r.height}" : '?'
+        z = val.respond_to?(:z) ? val.z : '?'
+        vis = val.respond_to?(:visible) ? val.visible : '?'
+        "#<#{cls} (rect=#{r_str}, z=#{z}, vis=#{vis})>"
+      end
+    { 'value' => summary, 'type' => cls, 'ref' => register_var_ref(val) }
+  rescue StandardError
+    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_var_ref(val) }
+  end
+
+  def self.describe_rgss_window(val, cls)
+    summary =
+      if rgss_disposed?(val)
+        "#<#{cls} (disposed)>"
+      else
+        x = val.respond_to?(:x) ? val.x : '?'
+        y = val.respond_to?(:y) ? val.y : '?'
+        w = val.respond_to?(:width) ? val.width : '?'
+        h = val.respond_to?(:height) ? val.height : '?'
+        vis = val.respond_to?(:visible) ? val.visible : '?'
+        "#<#{cls} (x=#{x}, y=#{y}, #{w}x#{h}, vis=#{vis})>"
+      end
+    { 'value' => summary, 'type' => cls, 'ref' => register_var_ref(val) }
+  rescue StandardError
+    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_var_ref(val) }
+  end
+
+  def self.describe_rgss_bitmap(val, cls)
+    summary =
+      if rgss_disposed?(val)
+        "#<#{cls} (disposed)>"
+      else
+        w = val.respond_to?(:width) ? val.width : '?'
+        h = val.respond_to?(:height) ? val.height : '?'
+        "#<#{cls} (#{w}x#{h})>"
+      end
+    { 'value' => summary, 'type' => cls, 'ref' => register_var_ref(val) }
+  rescue StandardError
+    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_var_ref(val) }
+  end
+
+  def self.describe_rgss_font(val, cls)
+    name = val.respond_to?(:name) ? val.name.inspect : '?'
+    size = val.respond_to?(:size) ? val.size : '?'
+    { 'value' => "Font(#{name}, #{size}px)", 'type' => cls, 'ref' => register_var_ref(val) }
+  rescue StandardError
+    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_var_ref(val) }
   end
 
   def self.safe_class_variables(mod)
