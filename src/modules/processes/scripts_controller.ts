@@ -3391,12 +3391,39 @@ module ScriptLoader
   end
 
   #
+  # Bootstraps the external Ruby debug agent when launched from a VS Code
+  # debug session on MKXP/MKXP-Z. Does nothing during normal game runs.
+  # If launched in debug mode on a vanilla RGSS executable, writes the
+  # unsupported runtime marker so VS Code can notify the user immediately.
+  #
+  def self.start_debugger
+    return unless ENV['RGSS_DEBUG_SESSION']
+    unless mkxp?
+      marker = ENV['RGSS_DEBUG_UNSUPPORTED']
+      if marker && !marker.empty?
+        begin
+          create_dir(File.dirname(marker))
+          File.open(marker, 'wb') { |f| f.write('unsupported') }
+        rescue
+          nil
+        end
+      end
+      return
+    end
+    agent_path = ENV['RGSS_DEBUG_AGENT']
+    return unless agent_path && File.file?(agent_path)
+    eval_script(File.read(agent_path), agent_path)
+    RGSSDebugAgent.start if defined?(RGSSDebugAgent)
+  end
+
+  #
   # Loader run logic
   #
   def self.run
     begin
       setup_signal_handlers
       ensure_file_descriptor_validness
+      start_debugger
       File.delete(LOG_FILE_PATH) if LOGGING && File.file?(LOG_FILE_PATH)
 
       # Start-up

@@ -190,6 +190,26 @@ export class GameException {
 }
 
 /**
+ * Optional overrides passed when launching a game session (e.g. from the debugger).
+ */
+export interface RunGameOptions {
+  /**
+   * Extra environment variables merged into the launched process environment.
+   */
+  extraEnv?: Record<string, string>;
+
+  /**
+   * Additional command-line arguments appended to the game arguments.
+   */
+  extraArgs?: string[];
+
+  /**
+   * Optional callback invoked when the launched session finishes.
+   */
+  onExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
+}
+
+/**
  * Gameplay controller class.
  */
 export class GameplayController {
@@ -280,6 +300,19 @@ export class GameplayController {
   }
 
   /**
+   * Kills a specific running game session by its session ID.
+   * @param sessionId Session identifier returned by `runGame`.
+   */
+  killSession(sessionId: string): void {
+    const session = this._sessions.get(sessionId);
+    if (!session) {
+      return;
+    }
+    this._sessions.delete(sessionId);
+    session.kill();
+  }
+
+  /**
    * Asynchronously runs the game executable using the configured launch mode.
    *
    * If the game is launched successfully it resolves with its session ID.
@@ -287,10 +320,11 @@ export class GameplayController {
    * it returns `undefined` without launching a new session.
    *
    * If the game fails to run it rejects the promise with an error.
+   * @param options Optional launch overrides (e.g. debug environment variables).
    * @returns Launched session ID, or `undefined` if skipped because it is already running.
    * @throws An error when process cannot be executed.
    */
-  async runGame(): Promise<string | undefined> {
+  async runGame(options?: RunGameOptions): Promise<string | undefined> {
     logger.logInfo('Trying to run the game executable...');
     // Checks for configuration validness
     if (!this._config) {
@@ -322,7 +356,11 @@ export class GameplayController {
     const workingDir = this._config.projectFolderPath?.fsPath;
     const gamePath = this._config.determineGamePath()?.fsPath;
     const rawGameArgs = this._config.determineGameArgs();
-    const gameArgs = rawGameArgs?.filter((arg) => arg.length > 0);
+    const baseArgs = rawGameArgs?.filter((arg) => arg.length > 0);
+    const gameArgs =
+      baseArgs && options?.extraArgs
+        ? [...baseArgs, ...options.extraArgs.filter((arg) => arg.length > 0)]
+        : baseArgs;
     logger.logInfo(`Game working directory: "${workingDir}"`);
     logger.logInfo(`Game executable path: "${gamePath}"`);
     logger.logInfo(`Game executable arguments: ${JSON.stringify(gameArgs)}`);
@@ -339,6 +377,9 @@ export class GameplayController {
     // Resolve what to execute (platform + Wine)
     logger.logInfo('Resolving game launch specification based on platform...');
     const spec = this._resolveLaunchSpec(gamePath, gameArgs, workingDir);
+    if (options?.extraEnv) {
+      spec.env = { ...(spec.env ?? {}), ...options.extraEnv };
+    }
     logger.logInfo(`Resolved command: "${spec.executable}"`);
     logger.logInfo(`Resolved arguments: ${JSON.stringify(spec.args)}`);
     if (spec.env) {
@@ -351,9 +392,10 @@ export class GameplayController {
 
     // Track session before attaching onExit in case it terminates immediately
     this._sessions.set(session.id, session);
-    session.onExit((code, signal) =>
-      this._onProcessExit(session.id, code, signal)
-    );
+    session.onExit((code, signal) => {
+      this._onProcessExit(session.id, code, signal);
+      options?.onExit?.(code, signal);
+    });
 
     return session.id;
   }
