@@ -302,8 +302,8 @@ module RGSSDebugAgent
         list << seq
         bps = @breakpoints[key]
         if bps && !bps.empty?
-          bps.each do |line, cond|
-            attach_bp_locked(key, seq, line, cond)
+          bps.each do |line, bp_cfg|
+            attach_bp_locked(key, seq, line, bp_cfg)
           end
         end
       end
@@ -386,7 +386,14 @@ module RGSSDebugAgent
           ln = bp['line'].to_i
           next if ln <= 0
           cond = bp['condition']
-          line_map[ln] = (cond.is_a?(String) && !cond.strip.empty?) ? cond.strip : nil
+          hit_cond = bp['hitCondition']
+          log_msg = bp['logMessage']
+          line_map[ln] = {
+            'cond' => (cond.is_a?(String) && !cond.strip.empty?) ? cond.strip : nil,
+            'hit_cond' => (hit_cond.is_a?(String) && !hit_cond.strip.empty?) ? hit_cond.strip : nil,
+            'log_msg' => (log_msg.is_a?(String) && !log_msg.empty?) ? log_msg : nil,
+            'hits' => 0
+          }
         end
       end
 
@@ -399,19 +406,19 @@ module RGSSDebugAgent
       iseqs = @file_iseqs[file_key]
       if iseqs && !iseqs.empty?
         iseqs.each do |seq|
-          line_map.each do |line, cond|
-            attach_bp_locked(file_key, seq, line, cond)
+          line_map.each do |line, bp_cfg|
+            attach_bp_locked(file_key, seq, line, bp_cfg)
           end
         end
       end
     end
   end
 
-  def self.attach_bp_locked(file_key, seq, line, cond)
+  def self.attach_bp_locked(file_key, seq, line, bp_cfg)
     return unless @connected
     tp = TracePoint.new(:line) do |t|
       next if @in_agent || !@connected
-      on_targeted_breakpoint(t, cond)
+      on_targeted_breakpoint(t, bp_cfg)
     end
     tp.enable(target: seq, target_line: line, target_thread: @main_thread)
     (@active_bp_tps[file_key] ||= []) << tp
@@ -425,25 +432,79 @@ module RGSSDebugAgent
   #----------------------------------------------------------------------------
   # * Event Handlers
   #----------------------------------------------------------------------------
-  def self.on_targeted_breakpoint(tp, cond)
+  def self.on_targeted_breakpoint(tp, bp_cfg)
     @in_agent = true
     begin
-      # Avoid double-stopping when @tp_step is already going to stop on this line
-      if @step_mode == :step_in || @pause_requested
-        return
-      elsif @step_mode == :next && caller_locations.size <= @step_depth
-        return
-      elsif @step_mode == :step_out && caller_locations.size < @step_depth
-        return
+      log_msg = bp_cfg['log_msg']
+      unless log_msg
+        # Avoid double-stopping when @tp_step is already going to stop on this line
+        if @step_mode == :step_in || @pause_requested
+          return
+        elsif @step_mode == :next && caller_locations.size <= @step_depth
+          return
+        elsif @step_mode == :step_out && caller_locations.size < @step_depth
+          return
+        end
       end
 
+      cond = bp_cfg['cond']
       if cond && !cond.empty?
         return unless eval_condition(cond, tp.binding)
+      end
+
+      bp_cfg['hits'] = (bp_cfg['hits'] || 0) + 1
+      hit_cond = bp_cfg['hit_cond']
+      if hit_cond && !hit_cond.empty?
+        return unless hit_condition_met?(hit_cond, bp_cfg['hits'])
+      end
+
+      if log_msg
+        formatted = format_logpoint(log_msg, tp.binding)
+        @transport.send_msg({
+          'type' => 'output',
+          'category' => 'console',
+          'text' => "#{formatted}\\n"
+        })
+        return
       end
 
       pause_at('breakpoint', tp.path, tp.lineno, tp.binding, caller_locations.size)
     ensure
       @in_agent = false
+    end
+  end
+
+  def self.hit_condition_met?(expr, hits)
+    s = expr.strip
+    if (m = /^(==|>=|<=|>|<|%)\\s*(\\d+)$/.match(s))
+      op = m[1]
+      n = m[2].to_i
+      return false if op == '%' && n <= 0
+      case op
+      when '==' then hits == n
+      when '>=' then hits >= n
+      when '<=' then hits <= n
+      when '>'  then hits > n
+      when '<'  then hits < n
+      when '%'  then (hits % n) == 0
+      else false
+      end
+    elsif /^\\d+$/.match?(s)
+      hits == s.to_i
+    else
+      true
+    end
+  end
+
+  def self.format_logpoint(template, bnd)
+    template.gsub(/\\{([^{}]+)\\}/) do
+      expr = Regexp.last_match(1).strip
+      begin
+        val = eval(expr, bnd)
+        val.is_a?(String) ? val : describe_value(val)['value']
+      rescue Exception => e
+        "<#{e.class}: #{e.message}>"
+      end
     end
   end
 

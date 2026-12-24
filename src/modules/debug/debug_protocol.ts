@@ -19,6 +19,8 @@ export const DYNAMIC_VAR_REF_START = 10;
 export interface AgentBreakpointSpec {
   line: number;
   condition?: string;
+  hitCondition?: string;
+  logMessage?: string;
 }
 
 /**

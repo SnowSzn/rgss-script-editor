@@ -174,6 +174,8 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
     this._sendResponse(request, {
       supportsConfigurationDoneRequest: true,
       supportsConditionalBreakpoints: true,
+      supportsHitConditionalBreakpoints: true,
+      supportsLogPoints: true,
       supportsEvaluateForHovers: true,
       supportsTerminateRequest: true,
       supportsSingleThreadExecutionRequests: false,
@@ -289,8 +291,12 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
 
   private _handleSetBreakpoints(request: DapRequest): void {
     const sourcePath: string | undefined = request.arguments?.source?.path;
-    const rawBreakpoints: Array<{ line: number; condition?: string }> =
-      request.arguments?.breakpoints ?? [];
+    const rawBreakpoints: Array<{
+      line: number;
+      condition?: string;
+      hitCondition?: string;
+      logMessage?: string;
+    }> = request.arguments?.breakpoints ?? [];
 
     const specs: AgentBreakpointSpec[] = [];
     for (const bp of rawBreakpoints) {
@@ -298,11 +304,23 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       if (!Number.isFinite(line) || line <= 0) {
         continue;
       }
-      const cond =
-        typeof bp.condition === 'string' && bp.condition.trim().length > 0
-          ? bp.condition.trim()
-          : undefined;
-      specs.push(cond ? { line, condition: cond } : { line });
+      const spec: AgentBreakpointSpec = { line };
+      if (typeof bp.condition === 'string' && bp.condition.trim().length > 0) {
+        spec.condition = bp.condition.trim();
+      }
+      if (
+        typeof bp.hitCondition === 'string' &&
+        bp.hitCondition.trim().length > 0
+      ) {
+        spec.hitCondition = bp.hitCondition.trim();
+      }
+      if (
+        typeof bp.logMessage === 'string' &&
+        bp.logMessage.trim().length > 0
+      ) {
+        spec.logMessage = bp.logMessage;
+      }
+      specs.push(spec);
     }
 
     if (sourcePath) {
