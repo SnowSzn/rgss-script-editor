@@ -3334,6 +3334,15 @@ module ScriptLoader
   end
 
   #
+  # Checks if the game is currently running under the VS Code debugger.
+  #
+  # @return [Boolean] Debug mode.
+  #
+  def self.debug_mode?
+    mkxp? && defined?(RGSSDebugAgent) ? true : false
+  end
+
+  #
   # Checks if the given OS signal is supported by the current Ruby runtime.
   #
   # @param signal [String] Signal name (e.g. "HUP").
@@ -3433,6 +3442,7 @@ module ScriptLoader
       log("Game error log file path is: '#{ERROR_FILE_PATH}'")
       log("Loader log file path is: '#{LOG_FILE_PATH}'")
       log("Loader logging: #{LOGGING}")
+      log("Game debug mode: #{debug_mode?}")
       @scripts = 0
       @scripts_preload = 0
 
