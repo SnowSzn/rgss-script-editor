@@ -64,6 +64,7 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
   private _seq = 1;
   private _projectRoot = '';
   private _stopOnEntry = false;
+  private _muteAudioOnPause = true;
   private _transport?: DebugTransportServer;
   private _transportDisposables: vscode.Disposable[] = [];
   private _gameSessionId?: string;
@@ -222,6 +223,10 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
 
     this._projectRoot = config.projectFolderPath.fsPath;
     this._stopOnEntry = Boolean(request.arguments?.stopOnEntry);
+    this._muteAudioOnPause =
+      typeof request.arguments?.muteAudioOnPause === 'boolean'
+        ? request.arguments.muteAudioOnPause
+        : config.configDebugMuteAudioOnPause();
     const extraArgs: string[] | undefined = Array.isArray(
       request.arguments?.customArguments
     )
@@ -258,7 +263,11 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
     });
     if (this._configDoneReceived && !this._configDoneSent) {
       this._configDoneSent = true;
-      transport.send({ cmd: 'configDone', stop_on_entry: this._stopOnEntry });
+      transport.send({
+        cmd: 'configDone',
+        stop_on_entry: this._stopOnEntry,
+        mute_audio_on_pause: this._muteAudioOnPause,
+      });
     }
 
     const sessionEnv = transport.getSessionEnv(this._projectRoot);
@@ -385,6 +394,7 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       this._transport.send({
         cmd: 'configDone',
         stop_on_entry: this._stopOnEntry,
+        mute_audio_on_pause: this._muteAudioOnPause,
       });
     }
     this._sendResponse(request);

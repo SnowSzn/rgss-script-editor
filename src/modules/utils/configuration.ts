@@ -490,6 +490,16 @@ export class Configuration {
   }
 
   /**
+   * Gets whether MKXP-Z BGM audio should be muted while paused at a debugger breakpoint.
+   * @returns Mute audio on pause flag.
+   */
+  configDebugMuteAudioOnPause(): boolean {
+    return (
+      this._getVSCodeConfig<boolean>('gameplay.debugMuteAudioOnPause') ?? true
+    );
+  }
+
+  /**
    * Checks if this configuration instance is valid.
    *
    * Being valid means that a folder was opened and the RGSS version was detected.

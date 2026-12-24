@@ -150,6 +150,7 @@ module RGSSDebugAgent
     @step_depth = 0
     @pause_requested = false
     @stop_on_entry = false
+    @mute_audio_on_pause = false
     @config_done = false
 
     @paused = false
@@ -679,6 +680,7 @@ module RGSSDebugAgent
   end
 
   def self.enter_pause_loop
+    saved_bgm_vol = mute_audio_for_pause
     @lock.synchronize { @paused = true }
     while @connected
       msg = pop_queue_with_timeout(0.25)
@@ -688,8 +690,27 @@ module RGSSDebugAgent
     end
   ensure
     @lock.synchronize { @paused = false }
+    restore_audio_after_pause(saved_bgm_vol)
     @paused_binding = nil
     clear_var_refs
+  end
+
+  def self.mute_audio_for_pause
+    return nil unless @mute_audio_on_pause
+    return nil unless defined?(Audio) && Audio.respond_to?(:bgm_volume) && Audio.respond_to?(:bgm_set_volume)
+    vol = Audio.bgm_volume
+    Audio.bgm_set_volume(0)
+    vol
+  rescue StandardError
+    nil
+  end
+
+  def self.restore_audio_after_pause(saved_vol)
+    return if saved_vol.nil?
+    return unless defined?(Audio) && Audio.respond_to?(:bgm_set_volume)
+    Audio.bgm_set_volume(saved_vol)
+  rescue StandardError
+    nil
   end
 
   def self.eval_condition(cond, bnd)
@@ -711,6 +732,7 @@ module RGSSDebugAgent
     case msg['cmd']
     when 'configDone'
       @stop_on_entry = (msg['stop_on_entry'] == true)
+      @mute_audio_on_pause = (msg['mute_audio_on_pause'] == true)
       @config_done = true
       nil
 

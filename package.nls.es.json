@@ -86,10 +86,12 @@
 	"configuration.gameplay.gameExceptionAutoProcess.description": "Permite que la extensión procese automáticamente la última excepción detectada.",
 	"configuration.gameplay.gameExceptionShowInEditor.description": "Permite que la extensión muestre un archivo markdown junto al editor activo con la traza de la excepción.",
 	"configuration.gameplay.gameLoaderLogging.description": "Activa o desactiva el registro para el cargador de scripts de la extensión.",
+	"configuration.gameplay.debugMuteAudioOnPause.description": "Silencia automáticamente la música BGM de MKXP-Z mientras el juego está pausado en un breakpoint y la restaura al continuar.",
 	"viewsWelcome.contents1": "No hay ninguna carpeta abierta en Visual Studio Code.\nDebes abrir una carpeta de un proyecto de RPG Maker para comenzar a usar esta extensión.\n[Abrir carpeta](command:vscode.openFolder)",
 	"viewsWelcome.contents2": "Se ha detectado una carpeta abierta.\nPuedes seleccionarla como carpeta activa del proyecto RPG Maker usando el botón de abajo.\n[Establecer carpeta del proyecto](command:rgss-script-editor.setProjectFolder)",
 	"viewsWelcome.contents3": "Hay más de una carpeta abierta en Visual Studio Code.\nPuedes seleccionar una carpeta como proyecto activo de RPG Maker usando el botón de abajo.\n[Establecer carpeta del proyecto](command:rgss-script-editor.setProjectFolder)",
 	"viewsWelcome.contents4": "Para usar esta extensión debes extraer el contenido del archivo empaquetado de RPG Maker.\nSe creará una nueva carpeta con todos los scripts extraídos dentro de la carpeta del proyecto.\nUna vez extraídos, puedes comenzar a usar el editor.\n[Extraer scripts](command:rgss-script-editor.extractScripts)",
 	"debugger.rgss.stopOnEntry.description": "Pausa automáticamente en la primera línea de script Ruby ejecutada.",
+	"debugger.rgss.muteAudioOnPause.description": "Sobrescribe si se silencia el audio BGM de MKXP-Z mientras está pausado en un breakpoint.",
 	"debugger.rgss.customArguments.description": "Argumentos de línea de comandos adicionales al lanzar MKXP-Z para depuración."
 }

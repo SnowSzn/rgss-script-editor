@@ -92,6 +92,7 @@ export type AgentOutboundMessage =
   | {
       cmd: 'configDone';
       stop_on_entry: boolean;
+      mute_audio_on_pause?: boolean;
     }
   | {
       cmd: 'continue' | 'next' | 'stepIn' | 'stepOut' | 'pause' | 'disconnect';
