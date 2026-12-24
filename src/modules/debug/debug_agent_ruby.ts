@@ -653,6 +653,12 @@ module RGSSDebugAgent
       when SCOPE_SELF
         slf = @paused_binding.receiver
         vars << serialize_var('self', slf)
+        if !slf.is_a?(Module)
+          slf_cls = slf.class
+          if slf_cls.is_a?(Module) && module_has_vars?(slf_cls)
+            vars << serialize_var('self.class', slf_cls)
+          end
+        end
         if slf.respond_to?(:instance_variables)
           slf.instance_variables.sort.each do |ivar|
             val = begin
@@ -661,6 +667,16 @@ module RGSSDebugAgent
               "<error: #{e.message}>"
             end
             vars << serialize_var(ivar.to_s, val)
+          end
+        end
+        if slf.is_a?(Module)
+          safe_class_variables(slf).sort.each do |cvar|
+            val = begin
+              slf.class_variable_get(cvar)
+            rescue StandardError => e
+              "<error: #{e.message}>"
+            end
+            vars << serialize_var(cvar.to_s, val)
           end
         end
 
@@ -790,6 +806,26 @@ module RGSSDebugAgent
     if obj.is_a?(Struct)
       obj.members.each do |member|
         vars << serialize_var(member.to_s, obj[member])
+      end
+      return vars
+    end
+
+    if obj.is_a?(Module)
+      obj.instance_variables.sort.each do |ivar|
+        val = begin
+          obj.instance_variable_get(ivar)
+        rescue StandardError => e
+          "<error: #{e.message}>"
+        end
+        vars << serialize_var(ivar.to_s, val)
+      end
+      safe_class_variables(obj).sort.each do |cvar|
+        val = begin
+          obj.class_variable_get(cvar)
+        rescue StandardError => e
+          "<error: #{e.message}>"
+        end
+        vars << serialize_var(cvar.to_s, val)
       end
       return vars
     end
@@ -924,6 +960,27 @@ module RGSSDebugAgent
       }
     end
 
+    if val.is_a?(Module)
+      mod_name = begin
+        n = val.name
+        (n && !n.empty?) ? n.to_s : safe_short_inspect(val, cls)
+      rescue StandardError
+        safe_short_inspect(val, cls)
+      end
+      ivar_count = val.instance_variables.size
+      cvar_count = safe_class_variables(val).size
+      total = ivar_count + cvar_count
+      if total > 0
+        return {
+          'value' => mod_name,
+          'type' => cls,
+          'ref' => register_var_ref(val),
+          'named' => total
+        }
+      end
+      return { 'value' => mod_name, 'type' => cls, 'ref' => 0 }
+    end
+
     if val.respond_to?(:instance_variables)
       ivars = val.instance_variables
       if !ivars.empty?
@@ -985,6 +1042,18 @@ module RGSSDebugAgent
       'ok' => false,
       'error' => "#{e.class}: #{e.message}"
     })
+  end
+
+  def self.safe_class_variables(mod)
+    mod.class_variables
+  rescue StandardError
+    []
+  end
+
+  def self.module_has_vars?(mod)
+    !mod.instance_variables.empty? || !safe_class_variables(mod).empty?
+  rescue StandardError
+    false
   end
 
   def self.safe_class_name(obj)
