@@ -27,6 +27,7 @@ const MAIN_THREAD_ID = 1;
 const AGENT_REQUEST_TIMEOUT_MS = 10_000;
 const EXCEPTION_FILTER_UNCAUGHT = 'uncaught';
 const EXCEPTION_FILTER_RAISED = 'raised';
+const BINARY_BUNDLE_EXTENSIONS = new Set(['.rxdata', '.rvdata', '.rvdata2']);
 
 interface PendingAgentRequest {
   resolve: (body: Record<string, any>) => void;
@@ -413,6 +414,20 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
 
     const stackFrames = slice.map((frame) => {
       const absPath = fromRelativeDebugPath(frame.file, this._projectRoot);
+      const ext = path.extname(absPath).toLowerCase();
+      if (BINARY_BUNDLE_EXTENSIONS.has(ext)) {
+        return {
+          id: frame.id,
+          name: frame.name,
+          line: frame.line,
+          column: 1,
+          presentationHint: 'subtle',
+          source: {
+            name: `${path.basename(absPath)} (preloaded binary)`,
+            presentationHint: 'deemphasize',
+          },
+        };
+      }
       return {
         id: frame.id,
         name: frame.name,

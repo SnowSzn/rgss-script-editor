@@ -311,7 +311,7 @@ module RGSSDebugAgent
       raw_path = seq.absolute_path || seq.path
       next unless raw_path
       key = cached_normalize_key(raw_path)
-      next if cached_internal_file?(key, raw_path)
+      next if cached_internal_file?(key, raw_path) || binary_bundle_key?(key)
 
       @lock.synchronize do
         list = (@file_iseqs[key] ||= [])
@@ -551,7 +551,7 @@ module RGSSDebugAgent
       return unless file && line && line > 0
 
       key = cached_normalize_key(file)
-      return if cached_internal_file?(key, file)
+      return if cached_internal_file?(key, file) || binary_bundle_key?(key)
 
       stop_reason = nil
       depth = nil
@@ -594,7 +594,7 @@ module RGSSDebugAgent
       line = tp.lineno
       return unless file && line && line > 0
       key = cached_normalize_key(file)
-      return if cached_internal_file?(key, file)
+      return if cached_internal_file?(key, file) || binary_bundle_key?(key)
 
       exc_name = safe_class_name(exc)
       exc_msg = begin
@@ -1680,6 +1680,10 @@ module RGSSDebugAgent
     cached = @internal_path_cache[raw_path]
     return cached unless cached.nil?
     @internal_path_cache[raw_path] = internal_file?(key, raw_path)
+  end
+
+  def self.binary_bundle_key?(key)
+    key.end_with?('.rxdata', '.rvdata', '.rvdata2')
   end
 
   def self.internal_file?(key, raw_path)
