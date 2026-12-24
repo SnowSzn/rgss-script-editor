@@ -256,7 +256,7 @@ module RGSSDebugAgent
       @lock.synchronize { disable_all_tracers_locked }
       push_pause_command(msg)
 
-    when 'variables', 'evaluate'
+    when 'variables', 'setVariable', 'evaluate'
       if @lock.synchronize { @paused }
         push_pause_command(msg)
       else
@@ -670,6 +670,15 @@ module RGSSDebugAgent
       )
       nil
 
+    when 'setVariable'
+      handle_set_variable(
+        msg['req_id'],
+        msg['ref'].to_i,
+        msg['name'].to_s,
+        msg['value'].to_s
+      )
+      nil
+
     when 'evaluate'
       handle_evaluate(msg['req_id'], msg['expr'].to_s)
       nil
@@ -1067,6 +1076,104 @@ module RGSSDebugAgent
     end
   rescue StandardError
     '<key>'
+  end
+
+  def self.handle_set_variable(req_id, ref, name, expr)
+    if @paused_binding.nil?
+      @transport.send_msg({
+        'type' => 'response',
+        'req_id' => req_id,
+        'ok' => false,
+        'error' => 'not available'
+      })
+      return
+    end
+
+    new_val = eval(expr, @paused_binding)
+    assign_variable(ref, name, new_val)
+
+    info = describe_value(new_val)
+    body = {
+      'value' => info['value'],
+      'type' => info['type'],
+      'ref' => info['ref']
+    }
+    body['indexed'] = info['indexed'] if info['indexed']
+    body['named'] = info['named'] if info['named']
+
+    @transport.send_msg({
+      'type' => 'response',
+      'req_id' => req_id,
+      'ok' => true,
+      'body' => body
+    })
+  rescue Exception => e
+    @transport.send_msg({
+      'type' => 'response',
+      'req_id' => req_id,
+      'ok' => false,
+      'error' => "#{e.class}: #{e.message}"
+    })
+  end
+
+  def self.assign_variable(ref, name, new_val)
+    case ref
+    when SCOPE_LOCALS
+      @paused_binding.local_variable_set(name.to_sym, new_val)
+
+    when SCOPE_SELF
+      slf = @paused_binding.receiver
+      if name.start_with?('@@') && slf.is_a?(Module)
+        slf.class_variable_set(name.to_sym, new_val)
+      elsif name.start_with?('@') && !name.start_with?('@@')
+        slf.instance_variable_set(name.to_sym, new_val)
+      else
+        raise "Cannot modify read-only entry '#{name}'"
+      end
+
+    when SCOPE_GLOBALS
+      unless /^\\$[A-Za-z_][A-Za-z0-9_]*$/.match?(name)
+        raise "Invalid global variable name '#{name}'"
+      end
+      @_assign_tmp = new_val
+      begin
+        eval("#{name} = RGSSDebugAgent.instance_variable_get(:@_assign_tmp)", TOPLEVEL_BINDING)
+      ensure
+        @_assign_tmp = nil
+      end
+
+    else
+      target = @var_refs[ref]
+      raise 'Variable container is no longer available' unless target
+
+      if target.is_a?(Array)
+        m = /^\\[(\\d+)\\]$/.match(name)
+        raise "Invalid array index '#{name}'" unless m
+        target[m[1].to_i] = new_val
+      elsif target.is_a?(Hash)
+        matched = target.keys.find { |k| format_hash_key(k) == name }
+        raise "Hash key '#{name}' not found" if matched.nil? && !target.key?(nil)
+        target[matched] = new_val
+      elsif (defined?(Color) && target.is_a?(Color)) ||
+            (defined?(Tone) && target.is_a?(Tone)) ||
+            (defined?(Rect) && target.is_a?(Rect))
+        setter = "#{name}="
+        raise "Cannot modify property '#{name}'" unless target.respond_to?(setter)
+        target.public_send(setter, new_val)
+      elsif defined?(Table) && target.is_a?(Table)
+        m = /^\\[(\\d+)\\]$/.match(name)
+        raise "Cannot modify property '#{name}'" unless m
+        target[m[1].to_i] = new_val
+      elsif target.is_a?(Struct)
+        target[name.to_sym] = new_val
+      elsif target.is_a?(Module) && name.start_with?('@@')
+        target.class_variable_set(name.to_sym, new_val)
+      elsif name.start_with?('@') && !name.start_with?('@@')
+        target.instance_variable_set(name.to_sym, new_val)
+      else
+        raise "Cannot modify property '#{name}'"
+      end
+    end
   end
 
   def self.handle_evaluate(req_id, expr)

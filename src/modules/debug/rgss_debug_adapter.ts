@@ -126,6 +126,9 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
         case 'variables':
           await this._handleVariables(request);
           break;
+        case 'setVariable':
+          await this._handleSetVariable(request);
+          break;
         case 'evaluate':
           await this._handleEvaluate(request);
           break;
@@ -176,6 +179,7 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       supportsConditionalBreakpoints: true,
       supportsHitConditionalBreakpoints: true,
       supportsLogPoints: true,
+      supportsSetVariable: true,
       supportsEvaluateForHovers: true,
       supportsTerminateRequest: true,
       supportsSingleThreadExecutionRequests: false,
@@ -487,6 +491,38 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
     });
   }
 
+  private async _handleSetVariable(request: DapRequest): Promise<void> {
+    const ref = Number(request.arguments?.variablesReference ?? 0);
+    const name = String(request.arguments?.name ?? '');
+    const value = String(request.arguments?.value ?? '').trim();
+
+    if (ref <= 0 || !name || !this._transport) {
+      throw new Error('Cannot set variable in the current state.');
+    }
+
+    const body = await this._sendAgentRequest((req_id) => ({
+      cmd: 'setVariable',
+      req_id,
+      ref,
+      name,
+      value,
+    }));
+
+    const resultBody: Record<string, any> = {
+      value: String(body.value ?? ''),
+      type: String(body.type ?? 'Object'),
+      variablesReference: Number(body.ref ?? 0),
+    };
+    if (typeof body.indexed === 'number') {
+      resultBody.indexedVariables = body.indexed;
+    }
+    if (typeof body.named === 'number') {
+      resultBody.namedVariables = body.named;
+    }
+
+    this._sendResponse(request, resultBody);
+  }
+
   private async _handleEvaluate(request: DapRequest): Promise<void> {
     const expr = String(request.arguments?.expression ?? '').trim();
     if (!expr || !this._transport) {
@@ -579,6 +615,13 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
           ref: number;
           start?: number;
           count?: number;
+        }
+      | {
+          cmd: 'setVariable';
+          req_id: number;
+          ref: number;
+          name: string;
+          value: string;
         }
       | { cmd: 'evaluate'; req_id: number; expr: string }
   ): Promise<Record<string, any>> {

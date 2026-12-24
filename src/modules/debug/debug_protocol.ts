@@ -103,6 +103,13 @@ export type AgentOutboundMessage =
       count?: number;
     }
   | {
+      cmd: 'setVariable';
+      req_id: number;
+      ref: number;
+      name: string;
+      value: string;
+    }
+  | {
       cmd: 'evaluate';
       req_id: number;
       expr: string;
