@@ -20,6 +20,7 @@
   - [2. Extract Scripts](#2-extract-scripts)
   - [3. Use the Script Editor View](#3-use-the-script-editor-view)
   - [4. Run Your Game](#4-run-your-game)
+  - [5. Debug Your Game (MKXP-Z)](#5-debug-your-game-mkxp-z)
 - [🏗️ Building & Distributing Your Game](#️-building--distributing-your-game)
   - [1. Compile Your Scripts](#1-compile-your-scripts)
   - [2. Obfuscation Modes (Optional)](#2-obfuscation-modes-optional)
@@ -37,6 +38,7 @@
 ## ✨ Features
 
 - Seamlessly extract and manage RPG Maker scripts as individual Ruby files.
+- Integrated VS Code debugger for **MKXP-Z** (line & conditional breakpoints, stepping, expandable variables/RGSS types, Watch, Debug Console, and Break on Exception).
 - Edit the game scripts in VSCode while the RPG Maker editor is open and the game is running.
 - Organize your scripts in a tree view: folders and separators with drag & drop support.
 - Copy, cut and paste scripts and folders anywhere in the tree view.
@@ -130,6 +132,37 @@ Press `F12` or use the button in the UI to launch your game. Via the extension s
 - **Launch mode** (`rgssScriptEditor.gameplay.launchMode`): `direct` (no terminal), `integrated` (VS Code integrated terminal, recommended for MKXP-Z logs), or `external` (external OS terminal with built-in Linux presets or a `custom` command).
 - **Arguments**: `editorTestMode` and `nativeConsole` checkboxes are automatically combined with any extra `customArguments`.
 - **Execution behavior** (`runGameBehavior`): skip with a warning, restart running instances, or allow multiple instances.
+
+### 5. Debug Your Game (MKXP-Z)
+
+If your project runs on **MKXP-Z** (Ruby 3.x), you can debug your Ruby scripts directly inside VS Code with zero extra gems or configuration:
+
+1. Place breakpoints in the gutter of any extracted `.rb` file (right-click a breakpoint to add a Ruby condition such as `i == 2` or `$game_party.gold > 100`).
+2. Press **`F5`**, click **Debug Game** in the status bar, or run **RGSS Script Editor: Debug Game (MKXP-Z)** from the Command Palette.
+3. While paused, you can:
+   - Step through code (`Continue`, `Step Over`, `Step Into`, `Step Out`, `Pause`).
+   - Inspect **Locals**, **Self / Instance**, and **Globals** (`$game_*`, `$data_*`, `$scene`, etc.) with expandable nested trees for objects, `Array` (paginated), `Hash`, `Struct`, and native RGSS types (`Color`, `Tone`, `Rect`, `Table`).
+   - Evaluate and mutate live expressions in the **Debug Console** and **Watch** panel.
+   - Toggle **Raised Exceptions (StandardError)** in the Breakpoints pane to break before an error terminates the game.
+
+Optional `.vscode/launch.json` configuration:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "rgss",
+      "request": "launch",
+      "name": "Debug RGSS Game (MKXP-Z)",
+      "stopOnEntry": false,
+      "customArguments": []
+    }
+  ]
+}
+```
+
+> **Note:** The debugger requires **MKXP-Z** (vanilla RPG Maker `Game.exe` binaries using Ruby 1.8/1.9 are not supported). Normal **Run Game (`F12`)** launches never load the debug agent and incur zero overhead.
 
 ## 🏗️ Building & Distributing Your Game
 
