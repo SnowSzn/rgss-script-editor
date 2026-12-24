@@ -11,6 +11,7 @@
 	"command.createObfuscatedBundleFile.title": "Create an Obfuscated Bundle File With Enabled Scripts",
 	"command.compileBundleFile.title": "Compile Enabled Scripts",
 	"command.runGame.title": "Run Game",
+	"command.debugGame.title": "Debug Game (MKXP-Z)",
 	"command.processGameException.title": "Check Last Game Exception",
 	"command.chooseEditorMode.title": "Choose Editor Mode",
 	"command.openLoadOrder.title": "Open Load Order File",
@@ -88,5 +89,7 @@
 	"viewsWelcome.contents1": "There is no folder open in Visual Studio Code.\nYou should open a RPG Maker project folder to start this extension.\n[Open Folder](command:vscode.openFolder)",
 	"viewsWelcome.contents2": "A folder is currently open.\nYou can select the folder to set it as the active RPG Maker folder using the button below.\n[Set Active Project Folder](command:rgss-script-editor.setProjectFolder)",
 	"viewsWelcome.contents3": "There is more than one folder open in Visual Studio Code.\nYou can select a folder to set it as the active RPG Maker folder using the button below.\n[Set Active Project Folder](command:rgss-script-editor.setProjectFolder)",
-	"viewsWelcome.contents4": "To use this extension you must extract the contents of the RPG Maker bundled file.\nA new folder with all script files extracted will be created inside the folder.\nOnce all scripts are extracted, you can start using this editor\n[Extract Scripts](command:rgss-script-editor.extractScripts)"
+	"viewsWelcome.contents4": "To use this extension you must extract the contents of the RPG Maker bundled file.\nA new folder with all script files extracted will be created inside the folder.\nOnce all scripts are extracted, you can start using this editor\n[Extract Scripts](command:rgss-script-editor.extractScripts)",
+	"debugger.rgss.stopOnEntry.description": "Automatically pause on the first executed Ruby script line.",
+	"debugger.rgss.customArguments.description": "Additional command-line arguments appended when launching MKXP-Z for debugging."
 }

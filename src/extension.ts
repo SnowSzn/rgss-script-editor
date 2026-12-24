@@ -1,6 +1,11 @@
 import * as vscode from 'vscode';
 import * as manager from './modules/manager';
 import * as strings from './modules/utils/strings';
+import {
+  RGSS_DEBUG_TYPE,
+  RgssDebugAdapterDescriptorFactory,
+  RgssDebugConfigurationProvider,
+} from './modules/debug/debug_provider';
 
 /**
  * Entry point.
@@ -154,6 +159,25 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('rgss-script-editor.runGame', () => {
       manager.runGame();
     })
+  );
+
+  // Debug game command (MKXP-Z)
+  context.subscriptions.push(
+    vscode.commands.registerCommand('rgss-script-editor.debugGame', () => {
+      manager.debugGame();
+    })
+  );
+
+  // Register RGSS debugger (MKXP-Z)
+  context.subscriptions.push(
+    vscode.debug.registerDebugConfigurationProvider(
+      RGSS_DEBUG_TYPE,
+      new RgssDebugConfigurationProvider()
+    ),
+    vscode.debug.registerDebugAdapterDescriptorFactory(
+      RGSS_DEBUG_TYPE,
+      new RgssDebugAdapterDescriptorFactory(() => manager.getDebugContext())
+    )
   );
 
   // Process game exception

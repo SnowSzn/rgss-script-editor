@@ -24,6 +24,11 @@ export type StatusBarControl = {
    * Run game executable status bar item visibility status.
    */
   runGame?: boolean;
+
+  /**
+   * Debug game executable status bar item visibility status.
+   */
+  debugGame?: boolean;
 };
 
 /**
@@ -56,6 +61,10 @@ export class StatusBarItems {
    * Status bar run game item.
    */
   private itemRunGame: vscode.StatusBarItem;
+  /**
+   * Status bar debug game item.
+   */
+  private itemDebugGame: vscode.StatusBarItem;
 
   /**
    * Constructor.
@@ -71,6 +80,9 @@ export class StatusBarItems {
       vscode.StatusBarAlignment.Left
     );
     this.itemRunGame = vscode.window.createStatusBarItem(
+      vscode.StatusBarAlignment.Left
+    );
+    this.itemDebugGame = vscode.window.createStatusBarItem(
       vscode.StatusBarAlignment.Left
     );
     this._initialize();
@@ -96,6 +108,7 @@ export class StatusBarItems {
       currentProjectFolder: true,
       extractScripts: true,
       runGame: true,
+      debugGame: true,
     });
   }
 
@@ -127,6 +140,8 @@ export class StatusBarItems {
       : this.itemExtractScripts.hide();
     // Updates run game item visibility
     options?.runGame ? this.itemRunGame.show() : this.itemRunGame.hide();
+    // Updates debug game item visibility
+    options?.debugGame ? this.itemDebugGame.show() : this.itemDebugGame.hide();
   }
 
   /**
@@ -137,6 +152,7 @@ export class StatusBarItems {
     this.itemProjectFolder.dispose();
     this.itemExtractScripts.dispose();
     this.itemRunGame.dispose();
+    this.itemDebugGame.dispose();
   }
 
   /**
@@ -163,6 +179,12 @@ export class StatusBarItems {
     this.itemRunGame.text = `$(run) ${strings.UI_RUN_GAME_TEXT}`;
     this.itemRunGame.tooltip = strings.UI_RUN_GAME_TOOLTIP;
     this.itemRunGame.command = 'rgss-script-editor.runGame';
+
+    // Debug Game item
+    this.itemDebugGame.name = strings.UI_DEBUG_GAME_NAME;
+    this.itemDebugGame.text = `$(debug-alt) ${strings.UI_DEBUG_GAME_TEXT}`;
+    this.itemDebugGame.tooltip = strings.UI_DEBUG_GAME_TOOLTIP;
+    this.itemDebugGame.command = 'rgss-script-editor.debugGame';
 
     // Extract Scripts item
     this.itemExtractScripts.name = strings.UI_EXTRACT_NAME;
