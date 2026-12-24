@@ -143,7 +143,9 @@ module RGSSDebugAgent
     @active_bp_tps = {}        # { 'scripts/main.rb' => [TracePoint, ...] }
     @breakpoints = {}          # { 'scripts/main.rb' => { 10 => nil | 'cond' } }
 
-    @break_on_exception = false
+    @break_on_raised = false
+    @break_on_uncaught = true
+    @last_paused_exc = nil
     @step_mode = :none         # :none | :step_in | :next | :step_out
     @step_depth = 0
     @pause_requested = false
@@ -241,7 +243,8 @@ module RGSSDebugAgent
 
     when 'setExceptionBreakpoints'
       @lock.synchronize do
-        @break_on_exception = (msg['enabled'] == true)
+        @break_on_raised = (msg['raised'] == true || msg['enabled'] == true)
+        @break_on_uncaught = (msg['uncaught'] == true)
         sync_exception_tracer_locked
       end
 
@@ -316,9 +319,9 @@ module RGSSDebugAgent
       on_step_line_event(tp)
     end
 
-    # 3. :raise TracePoint — stays DISABLED unless Break on Exception is enabled!
+    # 3. :raise TracePoint — stays DISABLED unless Raised Exceptions filter is enabled!
     @tp_raise = TracePoint.new(:raise) do |tp|
-      next if @in_agent || !@connected || !@break_on_exception
+      next if @in_agent || !@connected || !@break_on_raised
       on_raise_event(tp)
     end
   end
@@ -335,7 +338,7 @@ module RGSSDebugAgent
 
   def self.sync_exception_tracer_locked
     return unless @tp_raise
-    if @break_on_exception && @connected
+    if @break_on_raised && @connected
       @tp_raise.enable(target_thread: @main_thread) unless @tp_raise.enabled?
     else
       @tp_raise.disable if @tp_raise.enabled?
@@ -568,10 +571,78 @@ module RGSSDebugAgent
         ''
       end
       desc = exc_msg.empty? ? exc_name : "#{exc_name}: #{exc_msg}"
+      @last_paused_exc = exc
       pause_at('exception', file, line, tp.binding, caller_locations.size, exc_name, desc)
     ensure
       @in_agent = false
     end
+  end
+
+  # Called by ScriptLoader's top-level rescue block right before the game crashes
+  # on an unhandled exception (zero runtime overhead while running).
+  def self.on_uncaught_exception(exc)
+    return unless @connected && @break_on_uncaught
+    return if @in_agent
+    return if @last_paused_exc && @last_paused_exc.equal?(exc)
+
+    @in_agent = true
+    begin
+      @last_paused_exc = exc
+      frames = build_exception_frames(exc)
+      exc_name = safe_class_name(exc)
+      exc_msg = begin
+        exc.message.to_s
+      rescue StandardError
+        ''
+      end
+      desc = exc_msg.empty? ? "Uncaught #{exc_name}" : "Uncaught #{exc_name}: #{exc_msg}"
+
+      @lock.synchronize do
+        @step_mode = :none
+        disable_step_tracer_locked
+      end
+      @paused_binding = TOPLEVEL_BINDING
+      @paused_exception = exc
+      @paused_depth = 0
+      clear_var_refs
+
+      @transport.send_msg({
+        'type' => 'stopped',
+        'reason' => 'exception',
+        'text' => exc_name,
+        'description' => desc,
+        'frames' => frames
+      })
+      enter_pause_loop
+    ensure
+      @paused_exception = nil
+      @in_agent = false
+    end
+  rescue StandardError
+    nil
+  end
+
+  def self.build_exception_frames(exc)
+    frames = []
+    bt = exc.backtrace || []
+    bt.each do |entry|
+      m = /^(.*):(\\d+)(?::in \`([^']*)'|:in '([^']*)')?/.match(entry)
+      next unless m
+      f = m[1]
+      ln = m[2].to_i
+      fn = m[3] || m[4] || '<main>'
+      k = cached_normalize_key(f)
+      next if cached_internal_file?(k, f)
+
+      frames << {
+        'id' => frames.size,
+        'name' => fn,
+        'file' => to_relative_display(f),
+        'line' => ln
+      }
+      break if frames.size >= MAX_STACK_FRAMES
+    end
+    frames
   end
 
   def self.pause_at(reason, file, line, bnd, depth, text = nil, description = nil)
@@ -711,6 +782,9 @@ module RGSSDebugAgent
     if @paused_binding
       case ref
       when SCOPE_LOCALS
+        if @paused_exception
+          vars << serialize_var('$exception', @paused_exception)
+        end
         @paused_binding.local_variables.sort.each do |name|
           val = begin
             @paused_binding.local_variable_get(name)

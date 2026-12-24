@@ -86,7 +86,8 @@ export type AgentOutboundMessage =
     }
   | {
       cmd: 'setExceptionBreakpoints';
-      enabled: boolean;
+      raised: boolean;
+      uncaught: boolean;
     }
   | {
       cmd: 'configDone';

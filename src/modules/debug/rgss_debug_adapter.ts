@@ -25,6 +25,7 @@ import { DebugTransportServer } from './debug_transport';
 
 const MAIN_THREAD_ID = 1;
 const AGENT_REQUEST_TIMEOUT_MS = 10_000;
+const EXCEPTION_FILTER_UNCAUGHT = 'uncaught';
 const EXCEPTION_FILTER_RAISED = 'raised';
 
 interface PendingAgentRequest {
@@ -70,7 +71,8 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
   private _terminatedSent = false;
 
   private _breakpoints = new Map<string, AgentBreakpointSpec[]>();
-  private _breakOnException = false;
+  private _breakOnRaised = false;
+  private _breakOnUncaught = true;
   private _configDoneReceived = false;
   private _configDoneSent = false;
   private _lastFrames: AgentStackFrame[] = [];
@@ -185,10 +187,17 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       supportsSingleThreadExecutionRequests: false,
       exceptionBreakpointFilters: [
         {
+          filter: EXCEPTION_FILTER_UNCAUGHT,
+          label: 'Uncaught Exceptions',
+          description:
+            'Break when an unhandled exception is about to terminate the game',
+          default: true,
+        },
+        {
           filter: EXCEPTION_FILTER_RAISED,
           label: 'Raised Exceptions (StandardError)',
           description:
-            'Break whenever a Ruby StandardError is raised in project scripts',
+            'Break whenever any Ruby StandardError is raised (even if rescued)',
           default: false,
         },
       ],
@@ -240,7 +249,8 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
     }
     transport.send({
       cmd: 'setExceptionBreakpoints',
-      enabled: this._breakOnException,
+      raised: this._breakOnRaised,
+      uncaught: this._breakOnUncaught,
     });
     if (this._configDoneReceived && !this._configDoneSent) {
       this._configDoneSent = true;
@@ -354,10 +364,12 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
     const filters: string[] = Array.isArray(request.arguments?.filters)
       ? request.arguments.filters.map(String)
       : [];
-    this._breakOnException = filters.includes(EXCEPTION_FILTER_RAISED);
+    this._breakOnRaised = filters.includes(EXCEPTION_FILTER_RAISED);
+    this._breakOnUncaught = filters.includes(EXCEPTION_FILTER_UNCAUGHT);
     this._transport?.send({
       cmd: 'setExceptionBreakpoints',
-      enabled: this._breakOnException,
+      raised: this._breakOnRaised,
+      uncaught: this._breakOnUncaught,
     });
     this._sendResponse(request);
   }

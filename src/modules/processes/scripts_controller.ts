@@ -3471,6 +3471,8 @@ module ScriptLoader
       log("Restarting script loader...")
       retry
     rescue => e
+      RGSSDebugAgent.on_uncaught_exception(e) if defined?(RGSSDebugAgent)
+
       # Creates the error log file directory
       create_dir(File.dirname(ERROR_FILE_PATH))
 
