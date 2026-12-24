@@ -319,7 +319,14 @@ module RGSSDebugAgent
         bps = @breakpoints[key]
         if bps && !bps.empty?
           bps.each do |line, bp_cfg|
-            attach_bp_locked(key, seq, line, bp_cfg)
+            unless attach_bp_locked(key, seq, line, bp_cfg)
+              kind = bp_cfg['log_msg'] ? 'logpoint' : 'breakpoint'
+              @transport.send_msg({
+                'type' => 'output',
+                'category' => 'stderr',
+                'text' => "[RGSS Debugger] Could not bind #{kind} at #{key}:#{line} (no executable Ruby instruction on that line)\\n"
+              })
+            end
           end
         end
       end
@@ -421,9 +428,18 @@ module RGSSDebugAgent
       @breakpoints[file_key] = line_map
       iseqs = @file_iseqs[file_key]
       if iseqs && !iseqs.empty?
-        iseqs.each do |seq|
-          line_map.each do |line, bp_cfg|
-            attach_bp_locked(file_key, seq, line, bp_cfg)
+        line_map.each do |line, bp_cfg|
+          attached = false
+          iseqs.each do |seq|
+            attached = true if attach_bp_locked(file_key, seq, line, bp_cfg)
+          end
+          unless attached
+            kind = bp_cfg['log_msg'] ? 'logpoint' : 'breakpoint'
+            @transport.send_msg({
+              'type' => 'output',
+              'category' => 'stderr',
+              'text' => "[RGSS Debugger] Could not bind #{kind} at #{file_key}:#{line} (no executable Ruby instruction on that line)\\n"
+            })
           end
         end
       end
@@ -431,18 +447,19 @@ module RGSSDebugAgent
   end
 
   def self.attach_bp_locked(file_key, seq, line, bp_cfg)
-    return unless @connected
+    return false unless @connected
     tp = TracePoint.new(:line) do |t|
       next if @in_agent || !@connected
       on_targeted_breakpoint(t, bp_cfg)
     end
     tp.enable(target: seq, target_line: line, target_thread: @main_thread)
     (@active_bp_tps[file_key] ||= []) << tp
+    true
   rescue ArgumentError
     # Line does not correspond to a traceable bytecode instruction in this iseq
-    nil
+    false
   rescue StandardError
-    nil
+    false
   end
 
   #----------------------------------------------------------------------------
@@ -479,7 +496,9 @@ module RGSSDebugAgent
         @transport.send_msg({
           'type' => 'output',
           'category' => 'console',
-          'text' => "#{formatted}\\n"
+          'text' => "#{formatted}\\n",
+          'file' => to_relative_display(tp.path),
+          'line' => tp.lineno
         })
         return
       end
@@ -517,7 +536,7 @@ module RGSSDebugAgent
       expr = Regexp.last_match(1).strip
       begin
         val = eval(expr, bnd)
-        val.is_a?(String) ? val : describe_value(val)['value']
+        val.is_a?(String) ? val : describe_value(val, false)['value']
       rescue Exception => e
         "<#{e.class}: #{e.message}>"
       end
@@ -1076,7 +1095,7 @@ module RGSSDebugAgent
     val.nil? || val == true || val == false || val.is_a?(Numeric) || val.is_a?(Symbol) || val.is_a?(String)
   end
 
-  def self.describe_value(val)
+  def self.describe_value(val, register_ref = true)
     cls = safe_class_name(val)
 
     if val.nil? || val == true || val == false || val.is_a?(Numeric) || val.is_a?(Symbol)
@@ -1105,7 +1124,7 @@ module RGSSDebugAgent
       return {
         'value' => summary,
         'type' => cls,
-        'ref' => register_var_ref(val),
+        'ref' => register_ref ? register_var_ref(val) : 0,
         'indexed' => val.length
       }
     end
@@ -1117,7 +1136,7 @@ module RGSSDebugAgent
       return {
         'value' => "Hash (#{val.size})",
         'type' => cls,
-        'ref' => register_var_ref(val),
+        'ref' => register_ref ? register_var_ref(val) : 0,
         'named' => val.size
       }
     end
@@ -1126,7 +1145,7 @@ module RGSSDebugAgent
       return {
         'value' => format('Color(%g, %g, %g, %g)', val.red, val.green, val.blue, val.alpha),
         'type' => cls,
-        'ref' => register_var_ref(val),
+        'ref' => register_ref ? register_var_ref(val) : 0,
         'named' => 4
       }
     end
@@ -1135,7 +1154,7 @@ module RGSSDebugAgent
       return {
         'value' => format('Tone(%g, %g, %g, %g)', val.red, val.green, val.blue, val.gray),
         'type' => cls,
-        'ref' => register_var_ref(val),
+        'ref' => register_ref ? register_var_ref(val) : 0,
         'named' => 4
       }
     end
@@ -1144,7 +1163,7 @@ module RGSSDebugAgent
       return {
         'value' => "Rect(x=#{val.x}, y=#{val.y}, w=#{val.width}, h=#{val.height})",
         'type' => cls,
-        'ref' => register_var_ref(val),
+        'ref' => register_ref ? register_var_ref(val) : 0,
         'named' => 4
       }
     end
@@ -1161,36 +1180,36 @@ module RGSSDebugAgent
       return {
         'value' => "Table(#{dims})",
         'type' => cls,
-        'ref' => register_var_ref(val),
+        'ref' => register_ref ? register_var_ref(val) : 0,
         'named' => 3
       }
     end
 
     if defined?(Sprite) && val.is_a?(Sprite)
-      return describe_rgss_sprite(val, cls)
+      return describe_rgss_sprite(val, cls, register_ref)
     end
 
     if defined?(Viewport) && val.is_a?(Viewport)
-      return describe_rgss_viewport(val, cls)
+      return describe_rgss_viewport(val, cls, register_ref)
     end
 
     if defined?(Window) && val.is_a?(Window)
-      return describe_rgss_window(val, cls)
+      return describe_rgss_window(val, cls, register_ref)
     end
 
     if defined?(Bitmap) && val.is_a?(Bitmap)
-      return describe_rgss_bitmap(val, cls)
+      return describe_rgss_bitmap(val, cls, register_ref)
     end
 
     if defined?(Font) && val.is_a?(Font)
-      return describe_rgss_font(val, cls)
+      return describe_rgss_font(val, cls, register_ref)
     end
 
     if val.is_a?(Struct)
       return {
         'value' => "#<#{cls}>",
         'type' => cls,
-        'ref' => register_var_ref(val),
+        'ref' => register_ref ? register_var_ref(val) : 0,
         'named' => val.members.size
       }
     end
@@ -1209,7 +1228,7 @@ module RGSSDebugAgent
         return {
           'value' => mod_name,
           'type' => cls,
-          'ref' => register_var_ref(val),
+          'ref' => register_ref ? register_var_ref(val) : 0,
           'named' => total
         }
       end
@@ -1222,7 +1241,7 @@ module RGSSDebugAgent
         return {
           'value' => "#<#{cls}>",
           'type' => cls,
-          'ref' => register_var_ref(val),
+          'ref' => register_ref ? register_var_ref(val) : 0,
           'named' => ivars.size
         }
       end
@@ -1522,7 +1541,7 @@ module RGSSDebugAgent
     vars
   end
 
-  def self.describe_rgss_sprite(val, cls)
+  def self.describe_rgss_sprite(val, cls, register_ref = true)
     summary =
       if rgss_disposed?(val)
         "#<#{cls} (disposed)>"
@@ -1533,12 +1552,12 @@ module RGSSDebugAgent
         vis = val.respond_to?(:visible) ? val.visible : '?'
         "#<#{cls} (x=#{x}, y=#{y}, z=#{z}, vis=#{vis})>"
       end
-    { 'value' => summary, 'type' => cls, 'ref' => register_var_ref(val) }
+    { 'value' => summary, 'type' => cls, 'ref' => register_ref ? register_var_ref(val) : 0 }
   rescue StandardError
-    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_var_ref(val) }
+    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_ref ? register_var_ref(val) : 0 }
   end
 
-  def self.describe_rgss_viewport(val, cls)
+  def self.describe_rgss_viewport(val, cls, register_ref = true)
     summary =
       if rgss_disposed?(val)
         "#<#{cls} (disposed)>"
@@ -1549,12 +1568,12 @@ module RGSSDebugAgent
         vis = val.respond_to?(:visible) ? val.visible : '?'
         "#<#{cls} (rect=#{r_str}, z=#{z}, vis=#{vis})>"
       end
-    { 'value' => summary, 'type' => cls, 'ref' => register_var_ref(val) }
+    { 'value' => summary, 'type' => cls, 'ref' => register_ref ? register_var_ref(val) : 0 }
   rescue StandardError
-    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_var_ref(val) }
+    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_ref ? register_var_ref(val) : 0 }
   end
 
-  def self.describe_rgss_window(val, cls)
+  def self.describe_rgss_window(val, cls, register_ref = true)
     summary =
       if rgss_disposed?(val)
         "#<#{cls} (disposed)>"
@@ -1566,12 +1585,12 @@ module RGSSDebugAgent
         vis = val.respond_to?(:visible) ? val.visible : '?'
         "#<#{cls} (x=#{x}, y=#{y}, #{w}x#{h}, vis=#{vis})>"
       end
-    { 'value' => summary, 'type' => cls, 'ref' => register_var_ref(val) }
+    { 'value' => summary, 'type' => cls, 'ref' => register_ref ? register_var_ref(val) : 0 }
   rescue StandardError
-    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_var_ref(val) }
+    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_ref ? register_var_ref(val) : 0 }
   end
 
-  def self.describe_rgss_bitmap(val, cls)
+  def self.describe_rgss_bitmap(val, cls, register_ref = true)
     summary =
       if rgss_disposed?(val)
         "#<#{cls} (disposed)>"
@@ -1580,17 +1599,17 @@ module RGSSDebugAgent
         h = val.respond_to?(:height) ? val.height : '?'
         "#<#{cls} (#{w}x#{h})>"
       end
-    { 'value' => summary, 'type' => cls, 'ref' => register_var_ref(val) }
+    { 'value' => summary, 'type' => cls, 'ref' => register_ref ? register_var_ref(val) : 0 }
   rescue StandardError
-    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_var_ref(val) }
+    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_ref ? register_var_ref(val) : 0 }
   end
 
-  def self.describe_rgss_font(val, cls)
+  def self.describe_rgss_font(val, cls, register_ref = true)
     name = val.respond_to?(:name) ? val.name.inspect : '?'
     size = val.respond_to?(:size) ? val.size : '?'
-    { 'value' => "Font(#{name}, #{size}px)", 'type' => cls, 'ref' => register_var_ref(val) }
+    { 'value' => "Font(#{name}, #{size}px)", 'type' => cls, 'ref' => register_ref ? register_var_ref(val) : 0 }
   rescue StandardError
-    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_var_ref(val) }
+    { 'value' => "#<#{cls}>", 'type' => cls, 'ref' => register_ref ? register_var_ref(val) : 0 }
   end
 
   def self.safe_class_variables(mod)

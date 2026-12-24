@@ -73,6 +73,8 @@ export type AgentInboundMessage =
       type: 'output';
       category: 'console' | 'stderr' | 'stdout';
       text: string;
+      file?: string;
+      line?: number;
     };
 
 /**

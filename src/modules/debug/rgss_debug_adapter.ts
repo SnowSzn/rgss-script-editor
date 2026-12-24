@@ -366,6 +366,9 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
         file: key,
         breakpoints: specs,
       });
+      logger.logInfo(
+        `Debug setBreakpoints: "${key}" -> ${JSON.stringify(specs)}`
+      );
     }
 
     this._sendResponse(request, {
@@ -646,12 +649,27 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
         }
         break;
       }
-      case 'output':
-        this._sendEvent('output', {
+      case 'output': {
+        const outBody: Record<string, any> = {
           category: message.category,
           output: message.text,
-        });
+        };
+        if (message.file) {
+          const absPath = fromRelativeDebugPath(
+            message.file,
+            this._projectRoot
+          );
+          outBody.source = {
+            name: path.basename(absPath),
+            path: absPath,
+          };
+          if (typeof message.line === 'number') {
+            outBody.line = message.line;
+          }
+        }
+        this._sendEvent('output', outBody);
         break;
+      }
     }
   }
 
