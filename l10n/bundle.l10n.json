@@ -70,7 +70,7 @@
   "Debugs the game executable with MKXP-Z": "Debugs the game executable with MKXP-Z",
   "No active RPG Maker project folder is open in RGSS Script Editor.": "No active RPG Maker project folder is open in RGSS Script Editor.",
   "Scripts must be extracted before starting a debug session.": "Scripts must be extracted before starting a debug session.",
-  "The RGSS Debugger only supports MKXP-Z. Vanilla RPG Maker executables (Game.exe) are not supported.": "The RGSS Debugger only supports MKXP-Z. Vanilla RPG Maker executables (Game.exe) are not supported.",
+  "The RGSS Debugger only supports MKXP-Z. RPG Maker original executables are not supported!": "The RGSS Debugger only supports MKXP-Z. RPG Maker original executables are not supported!",
   "RGSS Script Editor: Extract Scripts": "RGSS Script Editor: Extract Scripts",
   "Extract Scripts": "Extract Scripts",
   "Extracts all scripts from the bundled RPG Maker scripts file": "Extracts all scripts from the bundled RPG Maker scripts file"

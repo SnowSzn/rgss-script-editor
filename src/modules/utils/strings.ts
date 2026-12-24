@@ -241,7 +241,7 @@ export const DEBUG_SCRIPTS_NOT_EXTRACTED = l10n.t(
 );
 
 export const DEBUG_MKXP_ONLY = l10n.t(
-  'The RGSS Debugger only supports MKXP-Z. Vanilla RPG Maker executables (Game.exe) are not supported.'
+  'The RGSS Debugger only supports MKXP-Z. RPG Maker original executables are not supported!'
 );
 
 export const UI_EXTRACT_NAME = l10n.t('RGSS Script Editor: Extract Scripts');
