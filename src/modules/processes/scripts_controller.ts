@@ -3197,15 +3197,14 @@ export class ScriptsController {
 #
 module ScriptLoaderConfiguration
   #
-  # Path to the preload scripts folder inside the game project's folder.
+  # Path to the preload Ruby scripts folder or file inside the game project's folder.
   #
-  # The script loader will preload these scripts before starting the process.
+  # The script loader will preload these scripts before loading the main scripts:
+  #   1. If it points to a .rb file, loads that file directly.
+  #   2. If it points to a folder with a load_order.txt file, loads scripts in that order.
+  #   3. If it points to a folder without load_order.txt, loads all *.rb files alphabetically.
   #
-  # This path can point to a bundle file, a loose script file or a folder.
-  #
-  # If pointing to a folder, it must contain a load order file.
-  #
-  # Note: Leave it empty if you don't want to preload scripts.
+  # If the path is empty, missing, or has no valid Ruby scripts, nothing is preloaded.
   #
   PRELOAD_PATH = '${config.preloadFolder}'
 
@@ -3448,23 +3447,26 @@ module ScriptLoader
 
       # Preload scripts
       log('Preloading scripts...')
-      preload_order_path = File.join(PRELOAD_PATH, '${config.loadOrderFileName}')
-      if File.file?(PRELOAD_PATH)
-        log("Preload path points to a specific file")
-
-        # Try to load it as a RPG Maker bundle data file.
-        # Avoids forcing a specific extension as long as the format matches.
-        preloaded = load_bundle(PRELOAD_PATH)
-
-        # Try to load it as a loose script if failed
-        if preloaded.nil?
-          log('Preload file was not a bundle file, loading it normally.')
-          preloaded = load_scripts(PRELOAD_PATH)
-          @scripts_preload = preloaded
+      if PRELOAD_PATH && !PRELOAD_PATH.empty?
+        if File.file?(PRELOAD_PATH)
+          if File.extname(PRELOAD_PATH).downcase == '.rb'
+            log("Preload path points to a Ruby script file")
+            @scripts_preload = load_scripts(PRELOAD_PATH)
+          else
+            log("Skipping preload file (not a Ruby script): '#{PRELOAD_PATH}'")
+          end
+        elsif File.directory?(PRELOAD_PATH)
+          preload_order_path = File.join(PRELOAD_PATH, '${config.loadOrderFileName}')
+          if File.file?(preload_order_path)
+            log("Preload path is a folder with a load order file")
+            @scripts_preload = load_scripts(preload_order_path)
+          else
+            log("Preload path is a folder without a load order file; loading *.rb scripts")
+            @scripts_preload = load_directory_scripts(PRELOAD_PATH)
+          end
+        else
+          log("There are not scripts to preload!")
         end
-      elsif File.file?(preload_order_path)
-        log("Preload path is a folder with a load order file")
-        @scripts_preload = load_scripts(preload_order_path)
       else
         log("There are not scripts to preload!")
       end
@@ -3502,32 +3504,31 @@ module ScriptLoader
   end
 
   #
-  # Loads all scripts from a RPG Maker bundle file.
+  # Loads all Ruby (*.rb) script files directly inside a directory,
+  # sorted alphabetically (case-insensitive).
   #
-  # Returns nil if the bundle file is invalid.
-  #
-  # @param path [String] Bundle file path.
+  # @param dir_path [String] Directory path.
   #
   # @return [Integer] Scripts loaded.
   #
-  def self.load_bundle(path)
-    log("Loading bundle file from: '#{path}'")
-    bundle = read_bundle(path)
-    if bundle.nil?
-      log("Failed to load bundle file: invalid format")
-      return nil
-    end
+  def self.load_directory_scripts(dir_path)
+    return 0 unless File.directory?(dir_path)
 
-    # Loads each bundle entry
-    bundle.each do |entry|
-      script_name = entry[1]
-      script_contents = entry[2]
-      log("Loading bundle script: '#{script_name}'")
-      eval_script(script_contents, path)
-    end
+    loaded = 0
+    entries = Dir.entries(dir_path).sort_by { |name| name.downcase }
+    entries.each do |name|
+      next if name == '.' || name == '..'
+      next unless File.extname(name).downcase == '.rb'
 
-    # Returns the number of scripts loaded
-    bundle.size
+      script_path = File.expand_path(name, dir_path)
+      next unless File.file?(script_path)
+
+      log("Loading script: '#{name}'")
+      script_contents = File.read(script_path)
+      eval_script(script_contents, script_path)
+      loaded += 1
+    end
+    loaded
   end
 
   #
@@ -3535,7 +3536,7 @@ module ScriptLoader
   #
   # Path can be a loose Ruby script file.
   #
-  # @param path [String] Bundle file path.
+  # @param path [String] Load order or Ruby script file path.
   #
   # @return [Integer] Scripts loaded.
   #
@@ -3570,46 +3571,13 @@ module ScriptLoader
         loaded += 1
       end
     else
+      script_path = File.expand_path(path)
       log("Loading loose script file: '#{path}'")
-      script_contents = File.read(path)
-      eval_script(script_contents, path)
+      script_contents = File.read(script_path)
+      eval_script(script_contents, script_path)
       loaded += 1
     end
     loaded
-  end
-
-  #
-  # Decompress data.
-  #
-  # @param string [String] Data
-  #
-  # @return [String]
-  #
-  def self.inflate(string)
-    zstream = Zlib::Inflate.new
-    buf = zstream.inflate(string)
-    zstream.finish
-    zstream.close
-    buf
-  end
-
-  #
-  # Reads a bundle file.
-  #
-  # Returns nil if the bundle file is not valid.
-  #
-  # @param path [String] Bundle path
-  #
-  # @return [Array]
-  #
-  def self.read_bundle(path)
-    begin
-      bundle = File.open(path, 'rb') { |f| Marshal.load(f) }
-      bundle.each { |section| section[2] = inflate(section[2]) }
-      bundle
-    rescue
-      nil
-    end
   end
 
   #

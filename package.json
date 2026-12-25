@@ -329,7 +329,7 @@
           },
           "rgssScriptEditor.external.preloadFolder": {
             "type": "string",
-            "default": "",
+            "default": "./.rgss-script-editor/preload",
             "description": "%configuration.external.preloadFolder.description%",
             "order": 38
           },
