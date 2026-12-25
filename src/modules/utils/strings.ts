@@ -202,7 +202,7 @@ export const UI_SET_PROJECT_NAME = l10n.t(
   'RGSS Script Editor: Set Project Folder'
 );
 
-export const UI_SET_PROJECT_TEXT = l10n.t('Choose RPG Maker Project Folder');
+export const UI_SET_PROJECT_TEXT = l10n.t('Choose RPG Maker Project');
 
 export const UI_SET_PROJECT_TOOLTIP = l10n.t(
   'Choose a RPG Maker project folder from the current workspace to activate it'
@@ -212,7 +212,7 @@ export const UI_PROJECT_FOLDER_NAME = l10n.t(
   'RGSS Script Editor: Active Project Folder'
 );
 
-export const UI_PROJECT_FOLDER_TEXT = l10n.t('RPG Maker Active Project: {0}');
+export const UI_PROJECT_FOLDER_TEXT = l10n.t('RPG Maker Project: {0}');
 
 export const UI_PROJECT_FOLDER_TOOLTIP = l10n.t(
   'Opens the current active RPG Maker project folder'
