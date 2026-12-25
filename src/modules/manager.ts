@@ -97,6 +97,24 @@ extensionGameWatcher.onDidCreate((uri) => {
 });
 
 /**
+ * Extension scripts bundle file system watcher (Data/Scripts.{rxdata,rvdata,rvdata2})
+ */
+const extensionBundleWatcher: FileSystemWatcher = new FileSystemWatcher();
+const BUNDLE_WATCHER_DEBOUNCE_MS = 300;
+const BUNDLE_CHECK_RETRY_DELAY_MS = 250;
+const BUNDLE_CHECK_MAX_RETRIES = 3;
+let bundleWatcherDebounceTimer: NodeJS.Timeout | undefined;
+let isInternalBundleOp = false;
+let isScriptsExtracted = false;
+
+extensionBundleWatcher.onDidChange((uri) => {
+  scheduleBundleIntegrityCheck(uri);
+});
+extensionBundleWatcher.onDidCreate((uri) => {
+  scheduleBundleIntegrityCheck(uri);
+});
+
+/**
  * Extension start logic.
  * @returns A promise.
  */
@@ -183,6 +201,20 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
       )
     );
 
+    // Update bundle filewatcher (Data/Scripts.{rxdata,rvdata,rvdata2})
+    clearBundleWatcherDebounce();
+    const bundleFileUri = extensionConfig.determineBundleFilePath();
+    if (bundleFileUri) {
+      await extensionBundleWatcher.update(
+        new vscode.RelativePattern(
+          vscode.Uri.file(path.dirname(bundleFileUri.fsPath)),
+          path.basename(bundleFileUri.fsPath)
+        )
+      );
+    } else {
+      await extensionBundleWatcher.dispose();
+    }
+
     logger.logInfo(
       `Workspace folder "${folder.curProjectFolder.projectFolderName}" opened successfully!`
     );
@@ -220,6 +252,7 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
         },
       });
 
+      isScriptsExtracted = true;
       context.setExtractedScripts(true);
       logger.logInfo(
         'Scripts extraction has already been done previously for this project!'
@@ -232,7 +265,13 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
         );
       }
       logger.logInfo('Re-creating script loader...');
-      let loaderResponse = await extensionScripts.createLoader();
+      isInternalBundleOp = true;
+      let loaderResponse: number;
+      try {
+        loaderResponse = await extensionScripts.createLoader();
+      } finally {
+        isInternalBundleOp = false;
+      }
       if (loaderResponse === ScriptsController.LOADER_BUNDLE_CREATED) {
         logger.logInfo('Script loader bundle file re-created!');
       } else {
@@ -242,6 +281,7 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
       }
     } else {
       // Keep tree view empty and scripts watcher disabled until extraction is done
+      isScriptsExtracted = false;
       await extensionScriptsWatcher.dispose();
       context.setExtractedScripts(false);
       context.setAllFoldersCollapsed(false);
@@ -282,6 +322,10 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
     vscode.window.showErrorMessage(strings.SET_PROJECT_FAIL);
 
     // Updates extension context
+    isScriptsExtracted = false;
+    clearBundleWatcherDebounce();
+    await extensionBundleWatcher.dispose();
+    await extensionScriptsWatcher.dispose();
     context.setOpenedProjectFolder(false);
     context.setExtractedScripts(false);
     context.setAllFoldersCollapsed(false);
@@ -334,7 +378,12 @@ export async function extractScripts() {
       logger.logInfo('Scripts extracted successfully!');
 
       // Overwrites the bundle file with the loader script
-      await extensionScripts.createLoader();
+      isInternalBundleOp = true;
+      try {
+        await extensionScripts.createLoader();
+      } finally {
+        isInternalBundleOp = false;
+      }
 
       // Restore collapsed folders, start scripts watcher, and populate tree view
       restoreCollapsedFolders();
@@ -349,6 +398,7 @@ export async function extractScripts() {
       });
 
       // Updates extension context.
+      isScriptsExtracted = true;
       context.setExtractedScripts(true);
 
       // Refresh editor view
@@ -358,6 +408,7 @@ export async function extractScripts() {
         "Extraction not needed, there aren't scripts left in the bundle file!"
       );
     } else {
+      isScriptsExtracted = false;
       context.setExtractedScripts(false);
       logger.logWarning(
         `Extraction returned an unknown code: ${extractionResponse}`
@@ -366,6 +417,7 @@ export async function extractScripts() {
       showBasicErrorMessage();
     }
   } catch (error: unknown) {
+    isScriptsExtracted = false;
     context.setExtractedScripts(false);
     logger.logErrorUnknown(error);
     showBasicErrorMessage();
@@ -461,7 +513,13 @@ export async function createScriptLoader() {
     }
 
     // Overwrite bundle file with the script loader
-    let loaderResponse = await extensionScripts.createLoader();
+    isInternalBundleOp = true;
+    let loaderResponse: number;
+    try {
+      loaderResponse = await extensionScripts.createLoader();
+    } finally {
+      isInternalBundleOp = false;
+    }
     if (loaderResponse === ScriptsController.LOADER_BUNDLE_CREATED) {
       logger.logInfo('Script loader bundle file created successfully!');
       vscode.window.showInformationMessage(strings.SCRIPT_LOADER_SUCCESS);
@@ -1640,11 +1698,13 @@ export async function updateTextEditor(editor?: vscode.TextEditor) {
  * Disposes the extension upon deactivation.
  */
 export async function dispose() {
+  clearBundleWatcherDebounce();
   const disposables = [
     () => extensionGameplay.dispose(),
     () => extensionUI.dispose(),
     () => extensionScriptsWatcher.dispose(),
     () => extensionGameWatcher.dispose(),
+    () => extensionBundleWatcher.dispose(),
     () => logger.dispose(),
   ];
 
@@ -1758,6 +1818,106 @@ async function watcherScriptOnDidDelete(uri: vscode.Uri) {
 async function watcherGameOutputOnDidCreate(uri: vscode.Uri) {
   try {
     await extensionGameplay.createException(uri.fsPath);
+  } catch (error) {
+    logger.logErrorUnknown(error);
+  }
+}
+
+/**
+ * Clears any pending bundle watcher debounce timer.
+ */
+function clearBundleWatcherDebounce() {
+  if (bundleWatcherDebounceTimer) {
+    clearTimeout(bundleWatcherDebounceTimer);
+    bundleWatcherDebounceTimer = undefined;
+  }
+}
+
+/**
+ * Schedules a debounced integrity check after the RPG Maker scripts bundle
+ * file is modified or re-created on disk.
+ * @param uri Bundle file URI.
+ */
+function scheduleBundleIntegrityCheck(uri: vscode.Uri) {
+  if (isInternalBundleOp || !isScriptsExtracted || !extensionConfig.isValid()) {
+    return;
+  }
+  clearBundleWatcherDebounce();
+  bundleWatcherDebounceTimer = setTimeout(() => {
+    bundleWatcherDebounceTimer = undefined;
+    void watcherBundleOnDidChange(uri);
+  }, BUNDLE_WATCHER_DEBOUNCE_MS);
+}
+
+/**
+ * Checks whether an externally modified scripts bundle file now contains
+ * unextracted scripts. If so, releases the scripts watcher and resets the
+ * editor view to the "Extract Scripts" state to prevent data loss.
+ * @param uri Modified bundle file URI.
+ */
+async function watcherBundleOnDidChange(uri: vscode.Uri) {
+  try {
+    if (
+      isInternalBundleOp ||
+      !isScriptsExtracted ||
+      !extensionConfig.isValid()
+    ) {
+      return;
+    }
+
+    let scriptsResponse: number | undefined;
+    for (let attempt = 0; attempt < BUNDLE_CHECK_MAX_RETRIES; attempt++) {
+      try {
+        scriptsResponse = await extensionScripts.checkScripts();
+        break;
+      } catch (readError) {
+        if (attempt === BUNDLE_CHECK_MAX_RETRIES - 1) {
+          logger.logWarning(
+            `Failed to check modified bundle file "${uri.fsPath}": ${readError}`
+          );
+          return;
+        }
+        await new Promise((resolve) =>
+          setTimeout(resolve, BUNDLE_CHECK_RETRY_DELAY_MS)
+        );
+      }
+    }
+
+    if (
+      scriptsResponse !== ScriptsController.SCRIPTS_NOT_EXTRACTED ||
+      !isScriptsExtracted ||
+      !extensionConfig.isValid()
+    ) {
+      return;
+    }
+
+    logger.logWarning(
+      `Detected external modification with valid scripts in "${uri.fsPath}"!`
+    );
+    logger.logWarning(
+      'Resetting RGSS Script Editor tree view and releasing scripts watcher to prevent data loss.'
+    );
+
+    isScriptsExtracted = false;
+    await extensionScriptsWatcher.dispose();
+    context.setExtractedScripts(false);
+    context.setAllFoldersCollapsed(false);
+
+    const projectInfo = extensionConfig.getInfo();
+    await extensionUI.update({
+      treeRoot: undefined,
+      statusBarOptions: {
+        projectFolder: projectInfo?.projectFolderName ?? '-',
+      },
+    });
+
+    const selection = await vscode.window.showWarningMessage(
+      strings.BUNDLE_MODIFIED_EXTERNALLY,
+      strings.UI_EXTRACT_TEXT
+    );
+    if (selection === strings.UI_EXTRACT_TEXT) {
+      await extractScripts();
+    }
   } catch (error) {
     logger.logErrorUnknown(error);
   }

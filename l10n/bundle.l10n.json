@@ -2,6 +2,7 @@
   "Several RPG Maker folders were detected in the current workspace, choose one to set it as active.": "Several RPG Maker folders were detected in the current workspace, choose one to set it as active.",
   "Close": "Close",
   "Some scripts were detected inside the RPG Maker scripts file, you should extract them now.": "Some scripts were detected inside the RPG Maker scripts file, you should extract them now.",
+  "The RPG Maker scripts bundle file was modified and now contains unextracted scripts. The script editor has been reset to prevent data loss.": "The RPG Maker scripts bundle file was modified and now contains unextracted scripts. The script editor has been reset to prevent data loss.",
   "Choose the RPG Maker active project folder": "Choose the RPG Maker active project folder",
   "\"{0}\" workspace folder opened successfully!": "\"{0}\" workspace folder opened successfully!",
   "Failed to open the folder, a valid RGSS version was not detected.": "Failed to open the folder, a valid RGSS version was not detected.",

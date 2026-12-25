@@ -10,6 +10,10 @@ export const SCRIPTS_NOT_EXTRACTED = l10n.t(
   'Some scripts were detected inside the RPG Maker scripts file, you should extract them now.'
 );
 
+export const BUNDLE_MODIFIED_EXTERNALLY = l10n.t(
+  'The RPG Maker scripts bundle file was modified and now contains unextracted scripts. The script editor has been reset to prevent data loss.'
+);
+
 export const SET_PROJECT_PLACEHOLDER = l10n.t(
   'Choose the RPG Maker active project folder'
 );
