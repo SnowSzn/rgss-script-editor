@@ -1315,6 +1315,11 @@ export class ScriptsController {
   public static readonly BUNDLE_CREATED = 300;
 
   /**
+   * Determines if a standalone Ruby script file was created.
+   */
+  public static readonly SCRIPT_CREATED = 350;
+
+  /**
    * Extension configuration instance.
    */
   private _config?: Configuration;
@@ -1745,6 +1750,50 @@ export class ScriptsController {
       flag: 'w',
     });
     return ScriptsController.BUNDLE_CREATED;
+  }
+
+  /**
+   * Asynchronously creates a standalone Ruby (`.rb`) file from the given
+   * editor sections, applying the requested merge or obfuscation mode.
+   *
+   * Useful for generating single-file or obfuscated `.rb` scripts (for example,
+   * to place inside `.rgss-script-editor/preload/`).
+   * @param sections List of editor sections.
+   * @param destination Destination `.rb` file URI.
+   * @param options Optional obfuscation mode, script name, custom command, and cancellation token.
+   * @returns `ScriptsController.SCRIPT_CREATED` upon success.
+   */
+  async createObfuscatedScript(
+    sections: readonly EditorSectionBase[],
+    destination: vscode.Uri,
+    options?: ControllerBundleOptions
+  ): Promise<number> {
+    logger.logInfo('Creating standalone Ruby script file...');
+    logger.logInfo(`Destination path: "${destination.fsPath}"`);
+
+    const obfuscation = options?.obfuscation ?? CompileObfuscation.MERGE;
+    const scriptName =
+      options?.mergedScriptName ?? path.basename(destination.fsPath);
+    const finalCode = await this._buildObfuscatedCode(
+      sections,
+      scriptName,
+      obfuscation,
+      {
+        customCommand: options?.customCommand,
+        cancellationToken: options?.cancellationToken,
+      }
+    );
+
+    fileutils.createFolder(path.dirname(destination.fsPath), {
+      recursive: true,
+      overwrite: false,
+    });
+
+    fs.writeFileSync(destination.fsPath, finalCode, {
+      encoding: 'utf8',
+      flag: 'w',
+    });
+    return ScriptsController.SCRIPT_CREATED;
   }
 
   /**
@@ -2859,23 +2908,19 @@ export class ScriptsController {
   }
 
   /**
-   * Builds a single-entry RPG Maker bundle by concatenating all script sections in order.
+   * Concatenates all script sections in order and transforms them according to
+   * `obfuscation` (`MERGE`, `ENCODED`, or `CUSTOM`).
    *
-   * Folders and separators are omitted, UTF-8 BOMs and per-file magic encoding comments
-   * are stripped, and any standalone `__END__` section in an individual script is truncated
-   * so it does not swallow subsequent scripts.
-   *
-   * Depending on `obfuscation`:
-   * - `MERGE`: stores the merged Ruby source as-is.
-   * - `ENCODED`: wraps the merged source in a self-contained XOR/Zlib/Base64 Ruby stub.
-   * - `CUSTOM`: pipes the merged source through the configured external command (`${input}` -> `${output}`).
+   * Folders and separators are omitted, UTF-8 BOMs and per-file magic encoding
+   * comments are stripped, and any standalone `__END__` section in an individual
+   * script is truncated so it does not swallow subsequent scripts.
    * @param sections List of editor sections.
-   * @param scriptName Section name for the single merged entry.
+   * @param scriptName Script name embedded in encoded eval metadata.
    * @param obfuscation Obfuscation mode (`MERGE`, `ENCODED`, or `CUSTOM`).
    * @param customOptions Optional custom command and cancellation token.
-   * @returns Single-entry unserialized RPG Maker bundle array.
+   * @returns Final Ruby source string.
    */
-  private async _buildMergedBundle(
+  private async _buildObfuscatedCode(
     sections: readonly EditorSectionBase[],
     scriptName: string,
     obfuscation: CompileObfuscation,
@@ -2883,9 +2928,9 @@ export class ScriptsController {
       customCommand?: string[];
       cancellationToken?: vscode.CancellationToken;
     }
-  ): Promise<any[][]> {
+  ): Promise<string> {
     logger.logInfo(
-      `Merging enabled scripts into a single "${scriptName}" bundle section (mode: ${obfuscation})...`
+      `Merging scripts into "${scriptName}" (mode: ${obfuscation})...`
     );
 
     const chunks: string[] = [];
@@ -2930,16 +2975,43 @@ export class ScriptsController {
     }
     mergedCode = this._formatScriptCode(mergedCode);
 
-    let finalCode = mergedCode;
     if (obfuscation === CompileObfuscation.ENCODED) {
-      finalCode = this._wrapEncodedRuby(mergedCode, scriptName);
-    } else if (obfuscation === CompileObfuscation.CUSTOM) {
-      finalCode = await this._runCustomObfuscator(
+      return this._wrapEncodedRuby(mergedCode, scriptName);
+    }
+    if (obfuscation === CompileObfuscation.CUSTOM) {
+      return await this._runCustomObfuscator(
         mergedCode,
         customOptions?.customCommand ?? [],
         customOptions?.cancellationToken
       );
     }
+    return mergedCode;
+  }
+
+  /**
+   * Builds a single-entry RPG Maker bundle by concatenating and optionally
+   * obfuscating all script sections in order.
+   * @param sections List of editor sections.
+   * @param scriptName Section name for the single merged entry.
+   * @param obfuscation Obfuscation mode (`MERGE`, `ENCODED`, or `CUSTOM`).
+   * @param customOptions Optional custom command and cancellation token.
+   * @returns Single-entry unserialized RPG Maker bundle array.
+   */
+  private async _buildMergedBundle(
+    sections: readonly EditorSectionBase[],
+    scriptName: string,
+    obfuscation: CompileObfuscation,
+    customOptions?: {
+      customCommand?: string[];
+      cancellationToken?: vscode.CancellationToken;
+    }
+  ): Promise<any[][]> {
+    const finalCode = await this._buildObfuscatedCode(
+      sections,
+      scriptName,
+      obfuscation,
+      customOptions
+    );
 
     const id = this._generateScriptId([]);
     return [

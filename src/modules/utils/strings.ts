@@ -56,8 +56,34 @@ export const BUNDLE_CREATE_SELECTED_SUCCESS = l10n.t(
   'The bundle file was created successfully!'
 );
 
+export const EXPORT_FORMAT_PLACEHOLDER = l10n.t('Choose the output format...');
+
+export const EXPORT_FORMAT_BUNDLE = l10n.t(
+  'RPG Maker Bundle (.rxdata / .rvdata / .rvdata2)'
+);
+
+export const EXPORT_FORMAT_BUNDLE_DESC = l10n.t(
+  'Creates a packaged RPG Maker scripts data file'
+);
+
+export const EXPORT_FORMAT_RUBY = l10n.t('Ruby Script (.rb)');
+
+export const EXPORT_FORMAT_RUBY_DESC = l10n.t(
+  'Creates a standalone Ruby script file (e.g. for preload)'
+);
+
+export const BUNDLE_CREATE_OPT_NORMAL = l10n.t('Normal (Reconstructible)');
+
+export const BUNDLE_CREATE_OPT_NORMAL_DESC = l10n.t(
+  'Preserves folders, script names, and separators'
+);
+
+export const SCRIPT_CREATE_OBFUSCATED_SUCCESS = l10n.t(
+  'The Ruby script file was created successfully!'
+);
+
 export const BUNDLE_CREATE_OBFUSCATED_PLACEHOLDER = l10n.t(
-  'Choose the obfuscation mode for the bundle file...'
+  'Choose the output mode...'
 );
 
 export const BUNDLE_CREATE_OBFUSCATED_OPT_MERGE = l10n.t(
@@ -65,7 +91,7 @@ export const BUNDLE_CREATE_OBFUSCATED_OPT_MERGE = l10n.t(
 );
 
 export const BUNDLE_CREATE_OBFUSCATED_OPT_MERGE_DESC = l10n.t(
-  'Merges all enabled scripts into a single readable Main script'
+  'Merges scripts into a single readable script'
 );
 
 export const BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED = l10n.t(
@@ -73,7 +99,7 @@ export const BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED = l10n.t(
 );
 
 export const BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED_DESC = l10n.t(
-  'Merges and encodes all enabled scripts with a random XOR key + Zlib + Base64'
+  'Merges and encodes scripts with a random XOR key + Zlib + Base64'
 );
 
 export const BUNDLE_CREATE_OBFUSCATED_OPT_CUSTOM = l10n.t(
@@ -81,7 +107,7 @@ export const BUNDLE_CREATE_OBFUSCATED_OPT_CUSTOM = l10n.t(
 );
 
 export const BUNDLE_CREATE_OBFUSCATED_OPT_CUSTOM_DESC = l10n.t(
-  'Merges all enabled scripts and transforms them with an external command'
+  'Merges scripts and transforms them with an external command'
 );
 
 export const BUNDLE_CREATE_OBFUSCATED_CUSTOM_PROMPT = l10n.t(

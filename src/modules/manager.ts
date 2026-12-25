@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import * as context from './context/vscode_context';
@@ -676,9 +677,9 @@ export async function createBundleFile() {
 }
 
 /**
- * Creates a bundle file with only the active selected tree items.
- *
- * The bundle file entries are created with the same order as the tree order.
+ * Creates a bundle file or standalone Ruby script with the active selected
+ * tree items (expanding selected folders in tree load order).
+ * @param section Optional section passed by a VS Code context-menu invocation.
  * @returns A promise
  */
 export async function createSelectedBundleFile(section?: EditorSectionBase) {
@@ -688,46 +689,21 @@ export async function createSelectedBundleFile(section?: EditorSectionBase) {
     }
 
     // Gets the selected tree items from the tree view (or right-clicked section)
-    const selectedSections = resolveTargetSections(section);
-    if (selectedSections.length === 0) {
+    const rawSelection = resolveTargetSections(section);
+    if (rawSelection.length === 0) {
       vscode.window.showErrorMessage(strings.BUNDLE_CREATE_SELECTED_INVALID);
       return;
     }
 
-    // Gets the project folder
-    const projectFolder = extensionConfig.projectFolderPath;
+    const expandedSections = expandSelectedSections(rawSelection);
+    const suggestedName =
+      rawSelection.length === 1
+        ? path.parse(rawSelection[0].resourceUri.fsPath).name
+        : undefined;
 
-    // Gets destination folder
-    let destination = await vscode.window.showSaveDialog({
-      defaultUri: projectFolder,
+    await exportSectionsInteractive(expandedSections, {
+      suggestedRubyName: suggestedName,
     });
-
-    // Checks destination validness (user may have cancelled operation no need for an Error)
-    if (!destination) {
-      logger.logError(`You must select a valid path to save the bundle file!`);
-      return;
-    }
-
-    // Processes the path to append the proper extension
-    const bundleFilePath = extensionConfig.processExtension(destination);
-
-    // Create bundle file
-    let response = await extensionScripts.createBundle(
-      selectedSections,
-      bundleFilePath
-    );
-
-    if (response === ScriptsController.BUNDLE_CREATED) {
-      logger.logInfo(
-        `Bundle file created successfully at: "${bundleFilePath.fsPath}"`
-      );
-
-      vscode.window.showInformationMessage(
-        strings.BUNDLE_CREATE_SELECTED_SUCCESS
-      );
-    } else {
-      logger.logError(`Bundle file creation reported an unknown code!`);
-    }
   } catch (error) {
     logger.logErrorUnknown(error);
     showBasicErrorMessage();
@@ -1998,6 +1974,237 @@ function restoreCollapsedFolders(): void {
  */
 function updateAllFoldersCollapsedContext(): void {
   context.setAllFoldersCollapsed(extensionScripts.areAllFoldersCollapsed());
+}
+
+/**
+ * Expands selected tree sections (including nested descendants of selected
+ * folders) in exact tree load order without duplicates.
+ * @param sections Selected sections.
+ * @returns Flattened sections ordered by tree position.
+ */
+function expandSelectedSections(
+  sections: readonly EditorSectionBase[]
+): EditorSectionBase[] {
+  const seen = new Set<EditorSectionBase>();
+  for (const section of sections) {
+    seen.add(section);
+    if (section.isType(EditorSectionType.Folder)) {
+      for (const child of section.nestedChildren()) {
+        seen.add(child);
+      }
+    }
+  }
+  return extensionScripts.root
+    .nestedChildren()
+    .filter((section) => seen.has(section));
+}
+
+/**
+ * Interactive wizard to export the given sections either as an RPG Maker
+ * bundle (`.rxdata`/`.rvdata`/`.rvdata2`, normal or obfuscated) or as a
+ * standalone Ruby script (`.rb`, merged or obfuscated).
+ * @param sections Sections to export in load order.
+ * @param options Optional suggested filename when exporting a Ruby script.
+ */
+async function exportSectionsInteractive(
+  sections: readonly EditorSectionBase[],
+  options?: { suggestedRubyName?: string }
+): Promise<void> {
+  // 1. Choose output format: RPG Maker Bundle vs standalone Ruby Script (.rb)
+  const formatPick = await vscode.window.showQuickPick(
+    [
+      {
+        label: strings.EXPORT_FORMAT_BUNDLE,
+        description: strings.EXPORT_FORMAT_BUNDLE_DESC,
+        format: 'bundle' as const,
+      },
+      {
+        label: strings.EXPORT_FORMAT_RUBY,
+        description: strings.EXPORT_FORMAT_RUBY_DESC,
+        format: 'ruby' as const,
+      },
+    ],
+    {
+      placeHolder: strings.EXPORT_FORMAT_PLACEHOLDER,
+      canPickMany: false,
+    }
+  );
+  if (!formatPick) {
+    return;
+  }
+
+  // 2. Choose output/obfuscation mode
+  const modeOptions: Array<{
+    label: string;
+    description: string;
+    mode: CompileObfuscation;
+  }> = [];
+  if (formatPick.format === 'bundle') {
+    modeOptions.push({
+      label: strings.BUNDLE_CREATE_OPT_NORMAL,
+      description: strings.BUNDLE_CREATE_OPT_NORMAL_DESC,
+      mode: CompileObfuscation.NONE,
+    });
+  }
+  modeOptions.push(
+    {
+      label: strings.BUNDLE_CREATE_OBFUSCATED_OPT_MERGE,
+      description: strings.BUNDLE_CREATE_OBFUSCATED_OPT_MERGE_DESC,
+      mode: CompileObfuscation.MERGE,
+    },
+    {
+      label: strings.BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED,
+      description: strings.BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED_DESC,
+      mode: CompileObfuscation.ENCODED,
+    },
+    {
+      label: strings.BUNDLE_CREATE_OBFUSCATED_OPT_CUSTOM,
+      description: strings.BUNDLE_CREATE_OBFUSCATED_OPT_CUSTOM_DESC,
+      mode: CompileObfuscation.CUSTOM,
+    }
+  );
+
+  const modePick = await vscode.window.showQuickPick(modeOptions, {
+    placeHolder: strings.BUNDLE_CREATE_OBFUSCATED_PLACEHOLDER,
+    canPickMany: false,
+  });
+  if (!modePick) {
+    return;
+  }
+
+  // 3. Resolve custom command (use setting if configured, otherwise prompt via InputBox)
+  let customCommand: string[] | undefined = undefined;
+  if (modePick.mode === CompileObfuscation.CUSTOM) {
+    const configured = extensionConfig.configCompileObfuscationCommand();
+    if (configured.length > 0) {
+      customCommand = configured;
+    } else {
+      const rawCommand = await vscode.window.showInputBox({
+        prompt: strings.BUNDLE_CREATE_OBFUSCATED_CUSTOM_PROMPT,
+        placeHolder: strings.BUNDLE_CREATE_OBFUSCATED_CUSTOM_PLACEHOLDER,
+      });
+      if (!rawCommand || rawCommand.trim().length === 0) {
+        return;
+      }
+      customCommand = parseCommandTokens(rawCommand);
+    }
+  }
+
+  // 4. Confirm warning when creating a non-reconstructible obfuscated bundle
+  if (
+    formatPick.format === 'bundle' &&
+    modePick.mode !== CompileObfuscation.NONE
+  ) {
+    const confirmation = await vscode.window.showWarningMessage(
+      strings.BUNDLE_CREATE_OBFUSCATED_WARNING,
+      { modal: true },
+      strings.BUNDLE_CREATE_OBFUSCATED_CONFIRM
+    );
+    if (confirmation !== strings.BUNDLE_CREATE_OBFUSCATED_CONFIRM) {
+      return;
+    }
+  }
+
+  // 5. Choose destination path
+  const projectFolder = extensionConfig.projectFolderPath;
+  let defaultUri = projectFolder;
+  if (formatPick.format === 'ruby' && projectFolder) {
+    const preloadRel = extensionConfig.configPreloadFolder().trim();
+    let baseDir = projectFolder;
+    if (preloadRel) {
+      const candidate = vscode.Uri.joinPath(projectFolder, preloadRel);
+      if (
+        fs.existsSync(candidate.fsPath) &&
+        fs.statSync(candidate.fsPath).isDirectory()
+      ) {
+        baseDir = candidate;
+      }
+    }
+    const baseName = options?.suggestedRubyName || 'scripts';
+    defaultUri = vscode.Uri.joinPath(baseDir, `${baseName}.rb`);
+  }
+
+  const destination = await vscode.window.showSaveDialog({
+    defaultUri,
+    filters:
+      formatPick.format === 'ruby' ? { 'Ruby Script': ['rb'] } : undefined,
+  });
+  if (!destination) {
+    logger.logInfo('Script export cancelled by the user.');
+    return;
+  }
+
+  // 6. Execute export (with progress notification for external custom commands)
+  if (formatPick.format === 'ruby') {
+    const rubyFilePath =
+      path.extname(destination.fsPath).toLowerCase() === '.rb'
+        ? destination
+        : vscode.Uri.file(`${destination.fsPath}.rb`);
+
+    const runScriptCreation = (token?: vscode.CancellationToken) =>
+      extensionScripts.createObfuscatedScript(sections, rubyFilePath, {
+        obfuscation: modePick.mode,
+        customCommand,
+        cancellationToken: token,
+      });
+
+    const response =
+      modePick.mode === CompileObfuscation.CUSTOM
+        ? await vscode.window.withProgress(
+            {
+              location: vscode.ProgressLocation.Notification,
+              title: strings.BUNDLE_OBFUSCATION_PROGRESS,
+              cancellable: true,
+            },
+            (_progress, token) => runScriptCreation(token)
+          )
+        : await runScriptCreation();
+
+    if (response === ScriptsController.SCRIPT_CREATED) {
+      logger.logInfo(
+        `Ruby script file (${modePick.mode}) created successfully at: "${rubyFilePath.fsPath}"`
+      );
+      vscode.window.showInformationMessage(
+        strings.SCRIPT_CREATE_OBFUSCATED_SUCCESS
+      );
+    } else {
+      logger.logError(`Ruby script file creation reported an unknown code!`);
+    }
+  } else {
+    const bundleFilePath = extensionConfig.processExtension(destination);
+
+    const runBundleCreation = (token?: vscode.CancellationToken) =>
+      extensionScripts.createBundle(sections, bundleFilePath, {
+        obfuscation: modePick.mode,
+        customCommand,
+        cancellationToken: token,
+      });
+
+    const response =
+      modePick.mode === CompileObfuscation.CUSTOM
+        ? await vscode.window.withProgress(
+            {
+              location: vscode.ProgressLocation.Notification,
+              title: strings.BUNDLE_OBFUSCATION_PROGRESS,
+              cancellable: true,
+            },
+            (_progress, token) => runBundleCreation(token)
+          )
+        : await runBundleCreation();
+
+    if (response === ScriptsController.BUNDLE_CREATED) {
+      logger.logInfo(
+        `Bundle file (${modePick.mode}) created successfully at: "${bundleFilePath.fsPath}"`
+      );
+      vscode.window.showInformationMessage(
+        modePick.mode === CompileObfuscation.NONE
+          ? strings.BUNDLE_CREATE_SUCCESS
+          : strings.BUNDLE_CREATE_OBFUSCATED_SUCCESS
+      );
+    } else {
+      logger.logError(`Bundle file creation reported an unknown code!`);
+    }
+  }
 }
 
 /**
