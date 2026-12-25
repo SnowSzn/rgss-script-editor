@@ -1,3 +1,4 @@
+import * as path from 'path';
 import * as vscode from 'vscode';
 import * as context from './context/vscode_context';
 import * as workspaceState from './context/workspace_state';
@@ -9,6 +10,9 @@ import { logger } from './utils/logger';
 import { openFolder } from './processes/open_folder';
 import { GameplayController } from './processes/gameplay_controller';
 import { GameLaunchConfigError } from './processes/game_launchers';
+import { RGSS_DEBUG_TYPE } from './debug/debug_provider';
+import { DebugSessionContext } from './debug/rgss_debug_adapter';
+import { DebugTransportServer } from './debug/debug_transport';
 import {
   EditorSectionType,
   ControllerEditorMode,
@@ -163,6 +167,11 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
     // Update gameplay controller
     await extensionGameplay.update(extensionConfig);
 
+    // Clean up any stale debug session folders left from prior crashes
+    DebugTransportServer.cleanupStaleSessions(
+      path.join(projectFolder.fsPath, '.rgss-script-editor', 'debug')
+    );
+
     // Update scripts controller
     await extensionScripts.update(extensionConfig);
 
@@ -216,17 +225,20 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
         'Scripts extraction has already been done previously for this project!'
       );
 
-      // Re-creates the script loader in case it is old
-      if (extensionConfig.configRecreateScriptLoader()) {
-        logger.logInfo('Re-creating script loader...');
-        let loaderResponse = await extensionScripts.createLoader();
-        if (loaderResponse === ScriptsController.LOADER_BUNDLE_CREATED) {
-          logger.logInfo('Script loader bundle file re-created!');
-        } else {
-          logger.logWarning(
-            'Failed to re-create the script loader bundle file!'
-          );
-        }
+      // Always re-create the script loader to keep it up to date with extension updates
+      if (!extensionConfig.configRecreateScriptLoader()) {
+        logger.logWarning(
+          'The setting "rgssScriptEditor.extension.recreateScriptLoader" is deprecated and ignored; the script loader is now always re-created automatically.'
+        );
+      }
+      logger.logInfo('Re-creating script loader...');
+      let loaderResponse = await extensionScripts.createLoader();
+      if (loaderResponse === ScriptsController.LOADER_BUNDLE_CREATED) {
+        logger.logInfo('Script loader bundle file re-created!');
+      } else {
+        logger.logWarning(
+          'Failed to re-create the script loader bundle file!'
+        );
       }
     } else {
       // Keep tree view empty and scripts watcher disabled until extraction is done
@@ -853,6 +865,41 @@ export async function compileBundleFile() {
     } else {
       logger.logError(`Bundle file compilation reported an unknown code!`);
     }
+  } catch (error) {
+    logger.logErrorUnknown(error);
+    showBasicErrorMessage();
+  }
+}
+
+/**
+ * Returns active controller instances for the inline RGSS Debug Adapter.
+ */
+export function getDebugContext(): DebugSessionContext {
+  return {
+    config: extensionConfig,
+    gameplay: extensionGameplay,
+    scripts: extensionScripts,
+  };
+}
+
+/**
+ * Starts an RGSS debug session for the active project folder.
+ */
+export async function debugGame() {
+  try {
+    if (!extensionConfig.isValid() || !extensionConfig.projectFolderPath) {
+      return;
+    }
+
+    const folder = vscode.workspace.getWorkspaceFolder(
+      extensionConfig.projectFolderPath
+    );
+    await vscode.debug.startDebugging(folder, {
+      type: RGSS_DEBUG_TYPE,
+      request: 'launch',
+      name: 'Debug Game',
+      stopOnEntry: false,
+    });
   } catch (error) {
     logger.logErrorUnknown(error);
     showBasicErrorMessage();

@@ -65,6 +65,9 @@
   "RGSS Script Editor: Run Game": "RGSS Script Editor: Ejecutar Juego",
   "Run Game": "Ejecutar Juego",
   "Runs the game executable": "Ejecuta el juego",
+  "No active RPG Maker project folder is open in RGSS Script Editor.": "No hay ninguna carpeta de proyecto de RPG Maker activa en RGSS Script Editor.",
+  "Scripts must be extracted before starting a debug session.": "Los scripts deben extraerse antes de iniciar una sesión de depuración.",
+  "The RGSS Debugger only supports MKXP-Z. RPG Maker original executables are not supported!": "¡El depurador de RGSS solo soporta MKXP-Z. Los ejecutables originales de RPG Maker no están soportados!",
   "RGSS Script Editor: Extract Scripts": "RGSS Script Editor: Extraer Scripts",
   "Extract Scripts": "Extraer Scripts",
   "Extracts all scripts from the bundled RPG Maker scripts file": "Extrae todos los scripts del archivo empaquetado de scripts de RPG Maker"

@@ -116,6 +116,12 @@
         "icon": "$(run)"
       },
       {
+        "command": "rgss-script-editor.debugGame",
+        "title": "%command.debugGame.title%",
+        "category": "RGSS Script Editor",
+        "icon": "$(debug-alt)"
+      },
+      {
         "command": "rgss-script-editor.processGameException",
         "title": "%command.processGameException.title%",
         "category": "RGSS Script Editor",
@@ -284,6 +290,7 @@
             "type": "boolean",
             "default": true,
             "description": "%configuration.extension.recreateScriptLoader.description%",
+            "deprecationMessage": "%configuration.extension.recreateScriptLoader.deprecationMessage%",
             "order": 14
           },
           "rgssScriptEditor.extension.scriptNameValidation": {
@@ -489,8 +496,70 @@
             "default": false,
             "description": "%configuration.gameplay.gameLoaderLogging.description%",
             "order": 75
+          },
+          "rgssScriptEditor.gameplay.debugMuteAudioOnPause": {
+            "type": "boolean",
+            "default": true,
+            "description": "%configuration.gameplay.debugMuteAudioOnPause.description%",
+            "order": 76
+          },
+          "rgssScriptEditor.gameplay.debugIgnoreInternalGlobals": {
+            "type": "boolean",
+            "default": true,
+            "description": "%configuration.gameplay.debugIgnoreInternalGlobals.description%",
+            "order": 77
           }
         }
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "ruby"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "rgss",
+        "label": "RGSS Script Editor (MKXP-Z)",
+        "languages": [
+          "ruby"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [],
+            "properties": {
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "%debugger.rgss.stopOnEntry.description%",
+                "default": false
+              },
+              "muteAudioOnPause": {
+                "type": "boolean",
+                "description": "%debugger.rgss.muteAudioOnPause.description%"
+              },
+              "ignoreInternalGlobals": {
+                "type": "boolean",
+                "description": "%debugger.rgss.ignoreInternalGlobals.description%"
+              },
+              "customArguments": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "%debugger.rgss.customArguments.description%",
+                "default": []
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "rgss",
+            "request": "launch",
+            "name": "Debug Game",
+            "stopOnEntry": false
+          }
+        ]
       }
     ],
     "keybindings": [
@@ -625,6 +694,11 @@
         },
         {
           "command": "rgss-script-editor.processGameException",
+          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
+          "group": "2"
+        },
+        {
+          "command": "rgss-script-editor.debugGame",
           "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "2"
         },

@@ -3334,6 +3334,15 @@ module ScriptLoader
   end
 
   #
+  # Checks if the game is currently running under the VS Code debugger.
+  #
+  # @return [Boolean] Debug mode.
+  #
+  def self.debug_mode?
+    mkxp? && defined?(RGSSDebugAgent) ? true : false
+  end
+
+  #
   # Checks if the given OS signal is supported by the current Ruby runtime.
   #
   # @param signal [String] Signal name (e.g. "HUP").
@@ -3391,12 +3400,39 @@ module ScriptLoader
   end
 
   #
+  # Bootstraps the external Ruby debug agent when launched from a VS Code
+  # debug session on MKXP/MKXP-Z. Does nothing during normal game runs.
+  # If launched in debug mode on a vanilla RGSS executable, writes the
+  # unsupported runtime marker so VS Code can notify the user immediately.
+  #
+  def self.start_debugger
+    return unless ENV['RGSS_DEBUG_SESSION']
+    unless mkxp?
+      marker = ENV['RGSS_DEBUG_UNSUPPORTED']
+      if marker && !marker.empty?
+        begin
+          create_dir(File.dirname(marker))
+          File.open(marker, 'wb') { |f| f.write('unsupported') }
+        rescue
+          nil
+        end
+      end
+      return
+    end
+    agent_path = ENV['RGSS_DEBUG_AGENT']
+    return unless agent_path && File.file?(agent_path)
+    eval_script(File.read(agent_path), agent_path)
+    RGSSDebugAgent.start if defined?(RGSSDebugAgent)
+  end
+
+  #
   # Loader run logic
   #
   def self.run
     begin
       setup_signal_handlers
       ensure_file_descriptor_validness
+      start_debugger
       File.delete(LOG_FILE_PATH) if LOGGING && File.file?(LOG_FILE_PATH)
 
       # Start-up
@@ -3406,6 +3442,7 @@ module ScriptLoader
       log("Game error log file path is: '#{ERROR_FILE_PATH}'")
       log("Loader log file path is: '#{LOG_FILE_PATH}'")
       log("Loader logging: #{LOGGING}")
+      log("Game debug mode: #{debug_mode?}")
       @scripts = 0
       @scripts_preload = 0
 
@@ -3444,6 +3481,8 @@ module ScriptLoader
       log("Restarting script loader...")
       retry
     rescue => e
+      RGSSDebugAgent.on_uncaught_exception(e) if defined?(RGSSDebugAgent)
+
       # Creates the error log file directory
       create_dir(File.dirname(ERROR_FILE_PATH))
 

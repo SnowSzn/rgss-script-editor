@@ -224,6 +224,18 @@ export const UI_RUN_GAME_TEXT = l10n.t('Run Game');
 
 export const UI_RUN_GAME_TOOLTIP = l10n.t('Runs the game executable');
 
+export const DEBUG_NO_ACTIVE_PROJECT = l10n.t(
+  'No active RPG Maker project folder is open in RGSS Script Editor.'
+);
+
+export const DEBUG_SCRIPTS_NOT_EXTRACTED = l10n.t(
+  'Scripts must be extracted before starting a debug session.'
+);
+
+export const DEBUG_MKXP_ONLY = l10n.t(
+  'The RGSS Debugger only supports MKXP-Z. RPG Maker original executables are not supported!'
+);
+
 export const UI_EXTRACT_NAME = l10n.t('RGSS Script Editor: Extract Scripts');
 
 export const UI_EXTRACT_TEXT = l10n.t('Extract Scripts');

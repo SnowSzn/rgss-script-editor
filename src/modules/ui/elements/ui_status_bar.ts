@@ -59,19 +59,27 @@ export class StatusBarItems {
 
   /**
    * Constructor.
+   *
+   * Uses descending priorities just above VS Code's built-in Debug status bar
+   * item (priority 30) so all RGSS status bar controls appear together and
+   * VS Code's native Debug button appears immediately to the right of Run Game.
    */
   constructor() {
     this.itemSetProjectFolder = vscode.window.createStatusBarItem(
-      vscode.StatusBarAlignment.Left
+      vscode.StatusBarAlignment.Left,
+      34
     );
     this.itemProjectFolder = vscode.window.createStatusBarItem(
-      vscode.StatusBarAlignment.Left
+      vscode.StatusBarAlignment.Left,
+      33
     );
     this.itemExtractScripts = vscode.window.createStatusBarItem(
-      vscode.StatusBarAlignment.Left
+      vscode.StatusBarAlignment.Left,
+      32
     );
     this.itemRunGame = vscode.window.createStatusBarItem(
-      vscode.StatusBarAlignment.Left
+      vscode.StatusBarAlignment.Left,
+      31
     );
     this._initialize();
   }

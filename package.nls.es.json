@@ -11,6 +11,7 @@
 	"command.createObfuscatedBundleFile.title": "Crear un fichero compilado ofuscado con los scripts habilitados",
 	"command.compileBundleFile.title": "Compilar scripts habilitados",
 	"command.runGame.title": "Ejecutar juego",
+	"command.debugGame.title": "Depurar juego (MKXP-Z)",
 	"command.processGameException.title": "Ver última excepción del juego",
 	"command.chooseEditorMode.title": "Elegir modo de editor",
 	"command.openLoadOrder.title": "Abrir fichero de orden de carga",
@@ -40,6 +41,7 @@
 	"configuration.extension.filesEndOfLine.description": "Elige el tipo de fin de línea que la extensión usará para los archivos.",
 	"configuration.extension.insertEncodingComment.description": "Permite que la extensión inserte un comentario mágico (# encoding: utf-8) en cada archivo de script de Ruby.\n\nEn versiones anteriores era obligatorio, ya que Ruby no podía determinar la codificación del archivo.\n\nYa no es necesario desde la versión 1.5.0, pero queda disponible como opción del usuario.\n\nPuedes leer más en el README de la extensión.",
 	"configuration.extension.recreateScriptLoader.description": "Indica si se debe recrear el cargador de scripts al abrir un proyecto.\n\nEste \"loader\" puede cambiar entre versiones, así que se recomienda dejarlo habilitado.\n\nDesactívalo solo si estás usando un script personalizado o quieres actualizarlo manualmente.",
+	"configuration.extension.recreateScriptLoader.deprecationMessage": "Esta opción está obsoleta y ya no tiene efecto. El cargador de scripts ahora se vuelve a crear siempre automáticamente al abrir un proyecto para garantizar la compatibilidad con nuevas versiones y con el depurador.",
 	"configuration.extension.scriptNameValidation.enumDescriptionAuto": "Modo automático activa/desactiva la validación cuando sea necesario",
 	"configuration.extension.scriptNameValidation.enumDescriptionAlways": "Validar siempre los nombres de los scripts (habilitado)",
 	"configuration.extension.scriptNameValidation.enumDescriptionNever": "Nunca validar los nombres de los scripts (deshabilitado)",
@@ -85,8 +87,14 @@
 	"configuration.gameplay.gameExceptionAutoProcess.description": "Permite que la extensión procese automáticamente la última excepción detectada.",
 	"configuration.gameplay.gameExceptionShowInEditor.description": "Permite que la extensión muestre un archivo markdown junto al editor activo con la traza de la excepción.",
 	"configuration.gameplay.gameLoaderLogging.description": "Activa o desactiva el registro para el cargador de scripts de la extensión.",
+	"configuration.gameplay.debugMuteAudioOnPause.description": "Silencia automáticamente la música BGM de MKXP-Z mientras el juego está pausado en un breakpoint y la restaura al continuar.",
+	"configuration.gameplay.debugIgnoreInternalGlobals.description": "Oculta variables globales internas de Ruby (como $LOAD_PATH, $LOADED_FEATURES, $1..$9, etc.) en el ámbito Globals y el autocompletado de la Debug Console. Desactívalo para ver todas las globales de Ruby.",
 	"viewsWelcome.contents1": "No hay ninguna carpeta abierta en Visual Studio Code.\nDebes abrir una carpeta de un proyecto de RPG Maker para comenzar a usar esta extensión.\n[Abrir carpeta](command:vscode.openFolder)",
 	"viewsWelcome.contents2": "Se ha detectado una carpeta abierta.\nPuedes seleccionarla como carpeta activa del proyecto RPG Maker usando el botón de abajo.\n[Establecer carpeta del proyecto](command:rgss-script-editor.setProjectFolder)",
 	"viewsWelcome.contents3": "Hay más de una carpeta abierta en Visual Studio Code.\nPuedes seleccionar una carpeta como proyecto activo de RPG Maker usando el botón de abajo.\n[Establecer carpeta del proyecto](command:rgss-script-editor.setProjectFolder)",
-	"viewsWelcome.contents4": "Para usar esta extensión debes extraer el contenido del archivo empaquetado de RPG Maker.\nSe creará una nueva carpeta con todos los scripts extraídos dentro de la carpeta del proyecto.\nUna vez extraídos, puedes comenzar a usar el editor.\n[Extraer scripts](command:rgss-script-editor.extractScripts)"
+	"viewsWelcome.contents4": "Para usar esta extensión debes extraer el contenido del archivo empaquetado de RPG Maker.\nSe creará una nueva carpeta con todos los scripts extraídos dentro de la carpeta del proyecto.\nUna vez extraídos, puedes comenzar a usar el editor.\n[Extraer scripts](command:rgss-script-editor.extractScripts)",
+	"debugger.rgss.stopOnEntry.description": "Pausa automáticamente en la primera línea de script Ruby ejecutada.",
+	"debugger.rgss.muteAudioOnPause.description": "Sobrescribe si se silencia el audio BGM de MKXP-Z mientras está pausado en un breakpoint.",
+	"debugger.rgss.ignoreInternalGlobals.description": "Sobrescribe si se ocultan las variables globales internas de Ruby en el ámbito Globals y en el autocompletado de la Debug Console.",
+	"debugger.rgss.customArguments.description": "Argumentos de línea de comandos adicionales al lanzar MKXP-Z para depuración."
 }

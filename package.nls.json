@@ -11,6 +11,7 @@
 	"command.createObfuscatedBundleFile.title": "Create an Obfuscated Bundle File With Enabled Scripts",
 	"command.compileBundleFile.title": "Compile Enabled Scripts",
 	"command.runGame.title": "Run Game",
+	"command.debugGame.title": "Debug Game (MKXP-Z)",
 	"command.processGameException.title": "Check Last Game Exception",
 	"command.chooseEditorMode.title": "Choose Editor Mode",
 	"command.openLoadOrder.title": "Open Load Order File",
@@ -40,6 +41,7 @@
 	"configuration.extension.filesEndOfLine.description": "Choose the type of end of line that the extension will use for files.",
 	"configuration.extension.insertEncodingComment.description": "Allows the extension to insert a magic comment (# encoding: utf-8) inside every Ruby script file.\n\nIn older versions of the extension, all scripts must have this magic comment because Ruby was not able to determine the encoding of a file.\n\nThis is not needed anymore since v1.5.0 but it is available at the user's choice.\n\nYou can read more in the extension's README.",
 	"configuration.extension.recreateScriptLoader.description": "Whether to re-create the script loader when a project is opened or not.\n\nThe script loader this extension uses is subject to change between updates so it is recommended to leave it enabled.\n\nOnly disable this if you are using a custom script loader or you want to update the script loader manually between updates.",
+	"configuration.extension.recreateScriptLoader.deprecationMessage": "This setting is deprecated and no longer has any effect. The script loader is now always re-created automatically when opening a project to ensure compatibility with extension updates and the debugger.",
 	"configuration.extension.scriptNameValidation.enumDescriptionAuto": "Auto mode enables/disables script name validation when necessary",
 	"configuration.extension.scriptNameValidation.enumDescriptionAlways": "Always validate script names (enabled)",
 	"configuration.extension.scriptNameValidation.enumDescriptionNever": "Never validate script names (disabled)",
@@ -85,8 +87,14 @@
 	"configuration.gameplay.gameExceptionAutoProcess.description": "Allows the extension to auto-process the last detected exception.",
 	"configuration.gameplay.gameExceptionShowInEditor.description": "Allows the extension to show a markdown file besides the active editor with the exception backtrace information.",
 	"configuration.gameplay.gameLoaderLogging.description": "Enables or disables logging for the extension's script loader.",
+	"configuration.gameplay.debugMuteAudioOnPause.description": "Automatically mute MKXP-Z BGM audio while paused at a debugger breakpoint and restore it on resume.",
+	"configuration.gameplay.debugIgnoreInternalGlobals.description": "Hide Ruby internal global variables (such as $LOAD_PATH, $LOADED_FEATURES, $1..$9, etc.) in the debugger Globals scope and Debug Console completions. Disable to inspect every Ruby global.",
 	"viewsWelcome.contents1": "There is no folder open in Visual Studio Code.\nYou should open a RPG Maker project folder to start this extension.\n[Open Folder](command:vscode.openFolder)",
 	"viewsWelcome.contents2": "A folder is currently open.\nYou can select the folder to set it as the active RPG Maker folder using the button below.\n[Set Active Project Folder](command:rgss-script-editor.setProjectFolder)",
 	"viewsWelcome.contents3": "There is more than one folder open in Visual Studio Code.\nYou can select a folder to set it as the active RPG Maker folder using the button below.\n[Set Active Project Folder](command:rgss-script-editor.setProjectFolder)",
-	"viewsWelcome.contents4": "To use this extension you must extract the contents of the RPG Maker bundled file.\nA new folder with all script files extracted will be created inside the folder.\nOnce all scripts are extracted, you can start using this editor\n[Extract Scripts](command:rgss-script-editor.extractScripts)"
+	"viewsWelcome.contents4": "To use this extension you must extract the contents of the RPG Maker bundled file.\nA new folder with all script files extracted will be created inside the folder.\nOnce all scripts are extracted, you can start using this editor\n[Extract Scripts](command:rgss-script-editor.extractScripts)",
+	"debugger.rgss.stopOnEntry.description": "Automatically pause on the first executed Ruby script line.",
+	"debugger.rgss.muteAudioOnPause.description": "Override whether MKXP-Z BGM audio is muted while paused at a breakpoint.",
+	"debugger.rgss.ignoreInternalGlobals.description": "Override whether Ruby internal global variables are hidden in the Globals scope and Debug Console completions.",
+	"debugger.rgss.customArguments.description": "Additional command-line arguments appended when launching MKXP-Z for debugging."
 }
