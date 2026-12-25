@@ -2,6 +2,48 @@
 
 All notable changes to the "rgss-script-editor" extension will be documented in this file.
 
+## [1.8.0] - 25/12/2026
+
+### Added
+
+- **Built-in MKXP-Z Debugger (`type: "rgss"`)** with zero external Ruby gem dependencies and full-speed execution via Ruby 3.x bytecode-targeted `TracePoint`s over authenticated loopback TCP (`127.0.0.1`):
+  - Zero-config debugging via **`F5`**, the **Run and Debug** view, the tree view `...` menu (**Debug Game (MKXP-Z)**), or an optional `.vscode/launch.json` (`stopOnEntry`, `muteAudioOnPause`, `ignoreInternalGlobals`, `customArguments`)
+  - Live line breakpoints, **conditional breakpoints**, **hit-count breakpoints** (`N`, `==`, `>=`, `>`, `<=`, `<`, `%`), and **logpoints** (with interpolated expressions and clickable `file:line` links in the Debug Console)
+  - Full execution control: `Continue`, `Pause`, `Step Over`, `Step Into`, `Step Out`, `Restart`, and `Stop`
+  - **Exception breakpoints**: **Uncaught Exceptions** (enabled by default with zero runtime overhead, pausing with full Call Stack and `$exception` before propagating to `ScriptLoader`) and opt-in **Raised Exceptions (`StandardError`)**
+  - Hierarchical expandable inspection for **Locals**, **Self / Instance** (including `self.class` for singletons/class variables), curated **Globals**, Classes/Modules, `Array` (with pagination), `Hash`, `Struct`, and native RGSS types (**`Color`**, **`Tone`**, **`Rect`**, **`Table`**, **`Sprite`**, **`Viewport`**, **`Window`**, **`Bitmap`**, and **`Font`**)
+  - **Inline variable editing (`setVariable`)** across locals, `@ivars`, `@@cvars`, globals, containers, `Struct` fields, and writable RGSS properties
+  - **Debug Console & Watch** evaluation with side-effect-free autocompletion for locals, `@ivars`, `@@cvars`, globals, constants, and receiver methods (`.`)
+  - **Safe Hover Inspection**: Ruby-aware hover provider backed by a Ruby 3.x runtime whitelist (variables, constants, `attr_reader`/`attr_accessor`, `Struct` fields, whitelisted read-only RGSS/Ruby getters, and `?` predicate methods), skipping regular `def` and `!` methods on hover with an informational tooltip to prevent accidental state mutations
+  - Automatic MKXP-Z BGM muting while paused (`rgssScriptEditor.gameplay.debugMuteAudioOnPause`, default: `true`)
+  - Configurable filtering of internal Ruby globals (`rgssScriptEditor.gameplay.debugIgnoreInternalGlobals`, default: `true`)
+  - Instant rejection with a localized notification if launched against original RPG Maker executables (`Game.exe`)
+  - `ScriptLoader.debug_mode?` predicate and startup log line (`Game debug mode: true/false`)
+- **External scripts bundle file watcher (`Data/Scripts.{rxdata,rvdata,rvdata2}`)**: automatically detects external modifications containing unextracted scripts while the extension is running, releases the scripts watcher, resets the tree view back to the **Extract Scripts** welcome state, and displays a warning notification with an **Extract Scripts** shortcut to prevent data loss
+- **Standalone Ruby (`.rb`) export & folder expansion**: `ScriptsController.createObfuscatedScript` enables exporting enabled or selected scripts/folders directly into a single `.rb` file (`merge`, `encoded`, or `custom` modes)
+
+### Changed
+
+- **Unified bundle/script export commands**: both **Create a Bundle File With Enabled Sections** and **Create a Bundle File With Selected Sections** now share an interactive workflow letting you pick the output format (**RPG Maker Bundle** or **Ruby Script `.rb`**) and mode (`Normal`, `Merge`, `Encoded`, or `Custom`), expanding selected folders in tree load order without duplicates
+- **Standardized Ruby-only preload (`rgssScriptEditor.external.preloadFolder`)**:
+  - Default value changed from `""` to `"./.rgss-script-editor/preload"`
+  - Preload now loads Ruby scripts only using a 3-tier priority: (1) direct `.rb` file, (2) folder containing `load_order.txt` (strict order, entries relative to that folder), or (3) folder without `load_order.txt` loading all `*.rb` files alphabetically; missing or empty paths are silently ignored without errors
+- Shortened status bar labels (`RPG Maker Project: ...` and `Choose RPG Maker Project`) and ordered RGSS status bar controls directly left of VS Code's built-in Debug button
+- Updated `README.md` with full **MKXP-Z Debugging** documentation and unified export workflow
+
+### Deprecated
+
+- **`rgssScriptEditor.extension.recreateScriptLoader` is now deprecated and ignored**: the extension now always re-creates the Script Loader automatically when opening an extracted project to ensure compatibility with extension updates and the debugger
+
+### Removed
+
+- Removed binary bundle (`.rxdata` / `.rvdata` / `.rvdata2`) loading from `ScriptLoader` preload (use standalone `.rb` files, optionally obfuscated with `encoded` or `custom` mode, instead)
+- Removed the redundant **Create an Obfuscated Bundle File With Enabled Scripts** command (superseded by the unified **Create a Bundle File With Enabled Sections** workflow)
+
+### Fixed
+
+- Silently skip `//` comment/header lines in `load_order.txt` inside `ScriptLoader` so they are no longer printed as `"Skipping: ..."` on game startup
+
 ## [1.7.3] - 23/12/2026
 
 ### Fixed
