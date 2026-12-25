@@ -383,7 +383,11 @@ export class GameplayController {
     logger.logInfo(`Resolved command: "${spec.executable}"`);
     logger.logInfo(`Resolved arguments: ${JSON.stringify(spec.args)}`);
     if (spec.env) {
-      logger.logInfo(`Resolved extra env: ${JSON.stringify(spec.env)}`);
+      const safeEnv = { ...spec.env };
+      if (safeEnv.RGSS_DEBUG_TOKEN) {
+        safeEnv.RGSS_DEBUG_TOKEN = '***';
+      }
+      logger.logInfo(`Resolved extra env: ${JSON.stringify(safeEnv)}`);
     }
 
     // Launch via the selected strategy (direct, integrated, or external)

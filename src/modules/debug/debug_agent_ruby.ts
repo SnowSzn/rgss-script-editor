@@ -248,7 +248,6 @@ module RGSSDebugAgent
     end
     clear_var_refs
     @transport.close if @transport
-    @transport = nil
   end
 
   #----------------------------------------------------------------------------
@@ -1750,7 +1749,8 @@ module RGSSDebugAgent
         return
       else
         # User explicitly selected a non-chain expression and hovered it
-        if /[A-Za-z0-9_]!(?![=~A-Za-z0-9_])/.match?(expr)
+        scrubbed = expr.gsub(/'(?:\\\\.|[^'])*'|"(?:\\\\.|[^"])*"/, ' ')
+        if /[A-Za-z0-9_]!(?![=~A-Za-z0-9_])/.match?(scrubbed)
           @transport.send_msg({
             'type' => 'response',
             'req_id' => req_id,

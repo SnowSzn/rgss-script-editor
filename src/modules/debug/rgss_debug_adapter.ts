@@ -47,15 +47,16 @@ export interface DebugSessionContext {
  * Inline VS Code Debug Adapter Protocol (DAP) implementation for MKXP-Z.
  *
  * Supports:
- * - Line & conditional breakpoints
+ * - Bytecode-targeted line, conditional, hit-count breakpoints, and logpoints
  * - Continue, Pause, Step Over (`next`), Step Into (`stepIn`), Step Out (`stepOut`)
- * - Break on Exception (`raised` filter for `StandardError`)
- * - Call Stack mapped to workspace `.rb` files
+ * - Uncaught Exceptions (default) and Raised Exceptions (`StandardError`) filters
+ * - Call Stack mapped to workspace `.rb` files (with subtle preloaded binary frames)
  * - Hierarchical expandable Variables (`Locals`, `Self / Instance`, `Globals`,
- *   `Array`, `Hash`, `Struct`, `Object`, and RGSS `Color`/`Tone`/`Rect`/`Table`)
- *   with pagination
- * - Live expandable Watch, Debug Console, and Hover evaluation
- * - Instant rejection with a clear notification if launched on a vanilla `Game.exe`
+ *   Classes/Modules, `Array`, `Hash`, `Struct`, `Object`, and RGSS `Color`/`Tone`/
+ *   `Rect`/`Table`/`Sprite`/`Viewport`/`Window`/`Bitmap`/`Font`) with pagination
+ * - Inline variable editing (`setVariable`), Debug Console autocompletion,
+ *   side-effect-free whitelisted Hover evaluation, and BGM muting while paused
+ * - Instant rejection with a clear notification if launched on original RPG Maker executables
  */
 export class RgssDebugAdapter implements vscode.DebugAdapter {
   private readonly _getContext: () => DebugSessionContext;
@@ -774,7 +775,7 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
           name: string;
           value: string;
         }
-      | { cmd: 'evaluate'; req_id: number; expr: string }
+      | { cmd: 'evaluate'; req_id: number; expr: string; context?: string }
       | { cmd: 'completions'; req_id: number; text: string; column: number }
   ): Promise<Record<string, any>> {
     return new Promise((resolve, reject) => {
