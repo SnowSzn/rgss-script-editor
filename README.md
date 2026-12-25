@@ -150,7 +150,7 @@ It uses Ruby 3.x bytecode-targeted `TracePoint`s (`target:` / `target_line:`) ov
 2. Place breakpoints (or logpoints) in the gutter of any extracted `.rb` file.
 3. Start a debug session using any of:
    - Pressing **`F5`** (zero-config — no `launch.json` required),
-   - Clicking **Debug Game** in the VS Code status bar,
+   - Opening the **Run and Debug** view (`Ctrl+Shift+D`),
    - Running **RGSS Script Editor: Debug Game (MKXP-Z)** from the Command Palette or the tree view `...` menu.
 
 ### Capabilities
@@ -192,7 +192,7 @@ It uses Ruby 3.x bytecode-targeted `TracePoint`s (`target:` / `target_line:`) ov
     {
       "type": "rgss",
       "request": "launch",
-      "name": "Debug RGSS Game (MKXP-Z)",
+      "name": "Debug Game",
       "stopOnEntry": false,
       "muteAudioOnPause": true,
       "ignoreInternalGlobals": true,

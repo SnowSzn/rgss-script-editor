@@ -224,14 +224,6 @@ export const UI_RUN_GAME_TEXT = l10n.t('Run Game');
 
 export const UI_RUN_GAME_TOOLTIP = l10n.t('Runs the game executable');
 
-export const UI_DEBUG_GAME_NAME = l10n.t('RGSS Script Editor: Debug Game');
-
-export const UI_DEBUG_GAME_TEXT = l10n.t('Debug Game');
-
-export const UI_DEBUG_GAME_TOOLTIP = l10n.t(
-  'Debugs the game executable with MKXP-Z'
-);
-
 export const DEBUG_NO_ACTIVE_PROJECT = l10n.t(
   'No active RPG Maker project folder is open in RGSS Script Editor.'
 );

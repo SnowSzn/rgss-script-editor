@@ -17,7 +17,7 @@ export class RgssDebugConfigurationProvider
     if (!config.type && !config.request && !config.name) {
       return {
         type: RGSS_DEBUG_TYPE,
-        name: 'Debug RGSS Game (MKXP-Z)',
+        name: 'Debug Game',
         request: 'launch',
         stopOnEntry: false,
       };
@@ -27,7 +27,7 @@ export class RgssDebugConfigurationProvider
       config.request = 'launch';
     }
     if (!config.name) {
-      config.name = 'Debug RGSS Game (MKXP-Z)';
+      config.name = 'Debug Game';
     }
 
     return config;

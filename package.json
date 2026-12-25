@@ -555,7 +555,7 @@
           {
             "type": "rgss",
             "request": "launch",
-            "name": "Debug RGSS Game (MKXP-Z)",
+            "name": "Debug Game",
             "stopOnEntry": false
           }
         ]

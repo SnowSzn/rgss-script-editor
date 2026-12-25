@@ -894,7 +894,7 @@ export async function debugGame() {
     await vscode.debug.startDebugging(folder, {
       type: RGSS_DEBUG_TYPE,
       request: 'launch',
-      name: 'Debug RGSS Game (MKXP-Z)',
+      name: 'Debug Game',
       stopOnEntry: false,
     });
   } catch (error) {
