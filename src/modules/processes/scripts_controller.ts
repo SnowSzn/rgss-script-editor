@@ -3551,6 +3551,8 @@ module ScriptLoader
       log("Loading scripts using load order: '#{path}'")
       load_order = File.read(path).split("\\n")
       load_order.each do |entry|
+        next if starts_with?(entry, '${config.commentCharacter}')
+
         unless valid_entry?(entry)
           log("Skipping: '#{entry}'")
           next
