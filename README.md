@@ -24,7 +24,7 @@
   - [How to Start Debugging](#how-to-start-debugging)
   - [Capabilities](#capabilities)
   - [Configuration](#configuration)
-  - [Limitations](#limitations)
+  - [Keep in mind (Limitations)](#keep-in-mind-limitations)
 - [🏗️ Building \& Distributing Your Game](#️-building--distributing-your-game)
   - [1. Compile Your Scripts](#1-compile-your-scripts)
   - [2. Obfuscation Modes (Optional)](#2-obfuscation-modes-optional)
@@ -43,7 +43,7 @@
 ## ✨ Features
 
 - Seamlessly extract and manage RPG Maker scripts as individual Ruby files.
-- Integrated VS Code debugger for **MKXP-Z** (zero-overhead breakpoints, conditional/hit-count breakpoints, logpoints, stepping, expandable variables & native RGSS types, inline editing, Debug Console with autocompletion, Watch, and exception breakpoints).
+- Integrated VS Code debugger support for **MKXP-Z** executables.
 - Edit the game scripts in VSCode while the RPG Maker editor is open and the game is running.
 - Organize your scripts in a tree view: folders and separators with drag & drop support.
 - Copy, cut and paste scripts and folders anywhere in the tree view.
@@ -116,7 +116,7 @@ You can change the script output folder in the extension settings.
 
 From now on, you should get rid of the RPG Maker script editor and create and manage scripts using the extension's editor in VS Code.
 
-If you create new scripts using the native RPG Maker editor, that's still possible—but you'll need to extract them again before the extension can work with them properly.
+If you create new scripts using the native RPG Maker editor, that's still possible but **you'll need to extract them again** before the extension can work with them properly.
 
 ### 3. Use the Script Editor View
 
@@ -149,7 +149,7 @@ It uses Ruby 3.x bytecode-targeted `TracePoint`s (`target:` / `target_line:`) ov
 1. Make sure your project's scripts are extracted and `rgssScriptEditor.gameplay.gameExecutablePath` points to your **MKXP-Z** executable.
 2. Place breakpoints (or logpoints) in the gutter of any extracted `.rb` file.
 3. Start a debug session using any of:
-   - Pressing **`F5`** (zero-config — no `launch.json` required),
+   - Pressing **`F5`** (no `launch.json` required),
    - Opening the **Run and Debug** view (`Ctrl+Shift+D`),
    - Running **RGSS Script Editor: Debug Game (MKXP-Z)** from the Command Palette or the tree view `...` menu.
 
@@ -162,7 +162,7 @@ It uses Ruby 3.x bytecode-targeted `TracePoint`s (`target:` / `target_line:`) ov
   - **Logpoints** (right-click → _Add Logpoint_, e.g. `Pos: ({$game_player.x}, {$game_player.y})`) that print interpolated messages with clickable `file:line` links in the **Debug Console** without pausing the game.
 - **Execution Control:** `Continue` (`F5`), `Pause` (`F6`), `Step Over` (`F10`), `Step Into` (`F11`), `Step Out` (`Shift+F11`), `Restart`, and `Stop`.
 - **Exception Breakpoints:**
-  - **Uncaught Exceptions** _(enabled by default, zero runtime overhead)_: pauses right before an unhandled exception terminates the game, showing the full Call Stack and `$exception`, then propagates it to `ScriptLoader` on resume so the normal backtrace report is still generated.
+  - **Uncaught Exceptions** _(enabled by default, zero runtime overhead)_: pauses right before an unhandled exception terminates the game, showing the full Call Stack and `$exception`, then propagates it to the extension's script loader on resume so the normal backtrace report is still generated.
   - **Raised Exceptions (StandardError)** _(opt-in)_: breaks on every Ruby `StandardError` raised in project scripts, even if rescued.
 - **Rich Variable Inspection & Inline Editing:**
   - **Locals**, **Self / Instance** (automatically including an expandable `self.class` entry for classes with `@instance` singletons or `@@class_variables`), and curated **Globals** (prioritizing `$game_*`, `$scene`, `$data_*`, `$DEBUG`/`$TEST`/`$BTEST`).
@@ -174,7 +174,7 @@ It uses Ruby 3.x bytecode-targeted `TracePoint`s (`target:` / `target_line:`) ov
 - **Safe Hover Inspection:**
   - Hovering over code while paused uses a Ruby-aware whitelist to avoid accidentally mutating game state: only variables (`x`, `@ivar`, `@@cvar`, `$global`, `self`), constants, `attr_reader`/`attr_accessor`, `Struct` fields, whitelisted read-only RGSS/Ruby native getters, and **predicate methods ending in `?`** are auto-evaluated.
   - Regular `def` methods (e.g. `$game_player.refresh`, `$game_player.increase_steps`) and `!` methods are skipped on hover with an informational tooltip and can still be run explicitly in **Watch** or the **Debug Console**.
-  - > **Note:** By Ruby convention, methods ending in `?` (e.g. `$game_player.transfer?`, `@list.empty?`) are treated as immutable query predicates and **are executed** when hovered. Avoid placing side effects inside `?` methods.
+  - **Note:** By Ruby convention, methods ending in `?` (e.g. `$game_player.transfer?`, `@list.empty?`) are treated as immutable query predicates and **are executed** when hovered. Avoid placing side effects inside `?` methods.
 - **Audio Mute on Pause:**
   - Automatically mutes MKXP-Z BGM volume (`Audio.bgm_set_volume(0)`) while paused at a breakpoint and restores the exact volume on resume without losing track position.
 
@@ -202,10 +202,10 @@ It uses Ruby 3.x bytecode-targeted `TracePoint`s (`target:` / `target_line:`) ov
 }
 ```
 
-### Limitations
+### Keep in mind (Limitations)
 
 - **MKXP-Z only:** Original RPG Maker executables (`Game.exe` running Ruby 1.8/1.9) are not supported by the debugger due to severe `set_trace_func` overhead, missing `socket` stdlib, and Win32 event-loop freezes. Attempting to debug an original executable displays a notification and ends the debug session cleanly.
-- **Executable Ruby lines only:** Because breakpoints and logpoints bind directly to YARV bytecode instructions (`target_line`), they must be placed on executable lines — not on comments, blank lines, `when`, `else`, `end`, or method signature (`def ...`) lines. If a line cannot be bound, the debugger logs a warning in the **Debug Console**.
+- **Executable Ruby lines only:** Because breakpoints and logpoints bind directly to YARV bytecode instructions (`target_line`), they must be placed on executable lines, not on comments, blank lines, `when`, `else`, `end`, or method signature (`def ...`) lines. If a line cannot be bound, the debugger logs a warning in the **Debug Console**.
 - **Evaluation requires a paused state:** Debug Console and Watch expressions are only evaluated while the game is paused at a breakpoint, step, or manual Pause (returning `not available` while running).
 - **Top-frame local variable scope:** `Locals` and `Self / Instance` inspect the active paused frame (top of the Call Stack); `Globals`, Classes/Modules, and Watch expressions remain inspectable at any stop.
 - **Requires extracted scripts:** Projects must have their scripts extracted so the extension's `ScriptLoader` can bootstrap the debug agent. Normal **Run Game (`F12`)** launches never load the debug agent and incur zero overhead.
@@ -258,7 +258,7 @@ Projects running on **MKXP-Z** (Ruby 3.x) can compile the merged script directly
 
 1. **Match MKXP-Z's exact Ruby version:** `RubyVM::InstructionSequence.load_from_binary` requires the bytecode to be compiled with the **exact same Ruby `major.minor` version** embedded in your `mkxp-z` binary (for example, Ruby `3.1.x`).
    - You can check your `mkxp-z` Ruby version by logging `puts RUBY_VERSION` in your game.
-   - Using a version manager such as `mise`, `rbenv`, or `asdf`, place a `.ruby-version` file in your project root (e.g. `3.1.0`) so `ruby` resolves to the matching version automatically—or point directly to the matching `ruby` binary path in `compileObfuscationCommand`.
+   - Using a version manager such as `mise`, `rbenv`, or `asdf`, place a `.ruby-version` file in your project root (e.g. `3.1.0`) so `ruby` resolves to the matching version automatically or point directly to the matching `ruby` binary path in `compileObfuscationCommand`.
 2. **Create `./.rgss-script-editor/compilation/compile_yarv.rb`:**
 
 ```ruby
@@ -307,7 +307,7 @@ To avoid disrupting your development setup, always assemble your release in a **
 
 ### 4. Continue Developing
 
-Because you performed the replacement in a separate release copy, your original development folder still has the **Script Loader** in `Data/Scripts.<ext>` and your `./Scripts/` folder untouched—so you can keep editing immediately without re-extracting anything.
+Because you performed the replacement in a separate release copy, your original development folder still has the **Script Loader** in `Data/Scripts.<ext>` and your `./Scripts/` folder untouched so you can keep editing immediately without re-extracting anything.
 
 ## 🐞 Known Issues
 
