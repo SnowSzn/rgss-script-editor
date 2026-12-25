@@ -1460,15 +1460,14 @@ module RGSSDebugAgent
   def self.compute_completions(before, bnd)
     max_items = 60
     # 1. Member access completion: safe_receiver.prefix
-    if (m = /((?:\\$|@@?)?[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_?!]*)*)\\.([A-Za-z0-9_?!]*)$/.match(before))
+    if (m = /((?:::|\\$|@@?)?[A-Za-z_][A-Za-z0-9_]*(?:(?:\\.|::)[A-Za-z_][A-Za-z0-9_?!]*)*)\\.([A-Za-z0-9_?!]*)$/.match(before))
       recv_expr = m[1]
       prefix = m[2]
-      recv = begin
-        eval(recv_expr, bnd)
-      rescue StandardError
-        return []
-      end
-      own_methods = recv.methods(false).map(&:to_s)
+      status, recv = eval_hover_chain(recv_expr)
+      return [] unless status == :ok
+      own_methods = (
+        recv.is_a?(Module) ? recv.methods(false) : (recv.methods(false) + recv.class.instance_methods(false))
+      ).map(&:to_s)
       all_methods = recv.methods(true).map(&:to_s)
       own_set = {}
       own_methods.each { |n| own_set[n] = true }
