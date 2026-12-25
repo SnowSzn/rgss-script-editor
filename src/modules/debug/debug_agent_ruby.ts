@@ -1301,8 +1301,26 @@ module RGSSDebugAgent
       'type' => 'response',
       'req_id' => req_id,
       'ok' => false,
-      'error' => "#{e.class}: #{e.message}"
+      'error' => format_eval_error(e)
     })
+  end
+
+  def self.format_eval_error(e)
+    if e.is_a?(NameError) && e.respond_to?(:name) && e.name
+      raw_msg = e.message.to_s
+      if e.is_a?(NoMethodError) || raw_msg.start_with?('undefined local variable or method')
+        begin
+          recv_cls = safe_class_name(e.receiver)
+          kind = e.is_a?(NoMethodError) ? 'method' : 'local variable or method'
+          return "#{e.class}: undefined #{kind} '#{e.name}' for #{recv_cls}"
+        rescue StandardError
+          # Fall through when receiver is unavailable
+        end
+      end
+    end
+    msg = e.message.to_s
+    msg = msg[0, 240] + '...' if msg.length > 240
+    "#{e.class}: #{msg}"
   end
 
   def self.assign_variable(ref, name, new_val)
@@ -1509,7 +1527,7 @@ module RGSSDebugAgent
       'type' => 'response',
       'req_id' => req_id,
       'ok' => false,
-      'error' => "#{e.class}: #{e.message}"
+      'error' => format_eval_error(e)
     })
   end
 

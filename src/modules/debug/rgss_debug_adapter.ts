@@ -7,6 +7,10 @@ import { GameplayController } from '../processes/gameplay_controller';
 import { ScriptsController } from '../processes/scripts_controller';
 import { generateRubyDebugAgent } from './debug_agent_ruby';
 import {
+  RgssEvaluatableExpressionProvider,
+  isUnsafeHoverExpression,
+} from './debug_hover';
+import {
   AgentBreakpointSpec,
   AgentInboundMessage,
   AgentStackFrame,
@@ -69,6 +73,7 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
   private _ignoreInternalGlobals = true;
   private _transport?: DebugTransportServer;
   private _transportDisposables: vscode.Disposable[] = [];
+  private _hoverProviderDisposable?: vscode.Disposable;
   private _gameSessionId?: string;
   private _disposed = false;
   private _terminatedSent = false;
@@ -85,6 +90,13 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
 
   constructor(getContext: () => DebugSessionContext) {
     this._getContext = getContext;
+    if (vscode.languages?.registerEvaluatableExpressionProvider) {
+      this._hoverProviderDisposable =
+        vscode.languages.registerEvaluatableExpressionProvider(
+          { language: 'ruby' },
+          new RgssEvaluatableExpressionProvider()
+        );
+    }
   }
 
   handleMessage(rawMessage: vscode.DebugProtocolMessage): void {
@@ -174,7 +186,10 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       }
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      if (msg !== 'not available') {
+      const isHoverEval =
+        request.command === 'evaluate' &&
+        request.arguments?.context === 'hover';
+      if (msg !== 'not available' && !isHoverEval) {
         logger.logWarning(`RGSS Debug Adapter (${request.command}): ${msg}`);
       }
       this._sendErrorResponse(request, msg);
@@ -576,8 +591,18 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
 
   private async _handleEvaluate(request: DapRequest): Promise<void> {
     const expr = String(request.arguments?.expression ?? '').trim();
+    const context = String(request.arguments?.context ?? '');
     if (!expr || !this._transport) {
       this._sendResponse(request, { result: '', variablesReference: 0 });
+      return;
+    }
+
+    if (context === 'hover' && isUnsafeHoverExpression(expr)) {
+      this._sendResponse(request, {
+        result:
+          'Not evaluated on hover (may affect game state — evaluate in Debug Console)',
+        variablesReference: 0,
+      });
       return;
     }
 
@@ -761,6 +786,11 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       d.dispose();
     }
     this._transportDisposables = [];
+
+    if (this._hoverProviderDisposable) {
+      this._hoverProviderDisposable.dispose();
+      this._hoverProviderDisposable = undefined;
+    }
 
     if (this._transport) {
       const transport = this._transport;
