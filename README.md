@@ -222,10 +222,10 @@ Press `Ctrl+F5` or run **RGSS Script Editor: Compile Enabled Scripts** from the 
 
 This packages all enabled scripts (in tree order) into `rgssScriptEditor.external.scriptsCompileFolder` (default: `./.rgss-script-editor/dist/Scripts.<ext>`).
 
-Alternatively, from the tree view's `...` menu or Command Palette you can save directly to any custom path using:
+Alternatively, from the tree view's `...` menu, context menu, or Command Palette you can export directly to any custom path using:
 
-- **Create a Bundle File With Enabled Sections**: exports a standard multi-section bundle.
-- **Create an Obfuscated Bundle File With Enabled Scripts**: lets you pick an obfuscation mode, confirms the trade-offs, and opens a Save Dialog.
+- **Create a Bundle File With Enabled Sections**: lets you choose the output format (**RPG Maker Bundle** or standalone **Ruby Script `.rb`**) and mode (`Normal`, `Merge`, `Encoded`, or `Custom`), then opens a Save Dialog.
+- **Create a Bundle File With Selected Sections**: same interactive workflow for the currently selected script(s) or folder(s) — handy for obfuscating a subset of scripts into a standalone `.rb` file for `./.rgss-script-editor/preload/`.
 
 ### 2. Obfuscation Modes (Optional)
 
@@ -248,7 +248,7 @@ The `custom` mode lets you plug any external script or tool into the compilation
 2. It executes `rgssScriptEditor.external.compileObfuscationCommand` (with `${input}`, `${output}`, and `${cwd}` replaced automatically).
 3. If the command exits with code `0`, the extension reads `${output}`, packages it as `Main` inside `Scripts.<ext>`, and deletes the temporary files.
 
-_(If you run **Create an Obfuscated Bundle File With Enabled Scripts → Custom** while `compileObfuscationCommand` is empty, VS Code will prompt you for a one-off command via an input box.)_
+_(If you pick **Custom** in **Create a Bundle File With Enabled Sections** or **Create a Bundle File With Selected Sections** while `compileObfuscationCommand` is empty, VS Code will prompt you for a one-off command via an input box.)_
 
 **Recommended folder convention:** store your custom compilation scripts inside `./.rgss-script-editor/compilation/` so they live alongside the extension's other project files and are automatically excluded when you remove `./.rgss-script-editor/` from your release build.
 

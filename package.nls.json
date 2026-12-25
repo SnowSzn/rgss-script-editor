@@ -8,7 +8,6 @@
 	"command.createBackupLoadOrder.title": "Create a Back Up of the Load Order",
 	"command.createBundleFile.title": "Create a Bundle File With Enabled Sections",
 	"command.createSelectedBundleFile.title": "Create a Bundle File With Selected Sections",
-	"command.createObfuscatedBundleFile.title": "Create an Obfuscated Bundle File With Enabled Scripts",
 	"command.compileBundleFile.title": "Compile Enabled Scripts",
 	"command.runGame.title": "Run Game",
 	"command.debugGame.title": "Debug Game (MKXP-Z)",

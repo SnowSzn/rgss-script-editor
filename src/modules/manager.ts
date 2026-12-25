@@ -621,11 +621,8 @@ export async function createBackUpLoadOrder() {
 }
 
 /**
- * Creates a RPG Maker bundle file including only the current enabled editor sections.
- *
- * This function should be used to create the bundle file for distribution.
- *
- * The bundle file entries are created with the same order as the tree order.
+ * Creates a bundle file or standalone Ruby script from all enabled sections
+ * in tree order (letting the user choose format and normal/obfuscation mode).
  * @returns A promise
  */
 export async function createBundleFile() {
@@ -634,42 +631,12 @@ export async function createBundleFile() {
       return;
     }
 
-    // Gets the project folder
-    const projectFolder = extensionConfig.projectFolderPath;
-
-    // Gets destination folder
-    let destination = await vscode.window.showSaveDialog({
-      defaultUri: projectFolder,
-    });
-
-    // Checks destination validness (user may have cancelled operation no need for an Error)
-    if (!destination) {
-      logger.logError(`You must select a valid path to save the bundle file!`);
-      return;
-    }
-    // Processes the path to append the proper extension
-    const bundleFilePath = extensionConfig.processExtension(destination);
-
-    // Create bundle file
     const loadedSections = extensionScripts.root.filterChildren(
       (section) => section.isLoaded(),
       true
     );
 
-    let response = await extensionScripts.createBundle(
-      loadedSections,
-      bundleFilePath
-    );
-
-    if (response === ScriptsController.BUNDLE_CREATED) {
-      logger.logInfo(
-        `Bundle file created successfully at: "${bundleFilePath.fsPath}"`
-      );
-
-      vscode.window.showInformationMessage(strings.BUNDLE_CREATE_SUCCESS);
-    } else {
-      logger.logError(`Bundle file creation reported an unknown code!`);
-    }
+    await exportSectionsInteractive(loadedSections);
   } catch (error) {
     logger.logErrorUnknown(error);
     showBasicErrorMessage();
@@ -704,134 +671,6 @@ export async function createSelectedBundleFile(section?: EditorSectionBase) {
     await exportSectionsInteractive(expandedSections, {
       suggestedRubyName: suggestedName,
     });
-  } catch (error) {
-    logger.logErrorUnknown(error);
-    showBasicErrorMessage();
-  }
-}
-
-/**
- * Creates an obfuscated single-script bundle file from enabled scripts
- * at a user-selected destination path, after choosing the obfuscation mode
- * and confirming the warning dialog.
- * @returns A promise
- */
-export async function createObfuscatedBundleFile() {
-  try {
-    if (!extensionConfig.isValid()) {
-      return;
-    }
-
-    // Let the user choose the obfuscation mode
-    const modePick = await vscode.window.showQuickPick(
-      [
-        {
-          label: strings.BUNDLE_CREATE_OBFUSCATED_OPT_MERGE,
-          description: strings.BUNDLE_CREATE_OBFUSCATED_OPT_MERGE_DESC,
-          mode: CompileObfuscation.MERGE,
-        },
-        {
-          label: strings.BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED,
-          description: strings.BUNDLE_CREATE_OBFUSCATED_OPT_ENCODED_DESC,
-          mode: CompileObfuscation.ENCODED,
-        },
-        {
-          label: strings.BUNDLE_CREATE_OBFUSCATED_OPT_CUSTOM,
-          description: strings.BUNDLE_CREATE_OBFUSCATED_OPT_CUSTOM_DESC,
-          mode: CompileObfuscation.CUSTOM,
-        },
-      ],
-      {
-        placeHolder: strings.BUNDLE_CREATE_OBFUSCATED_PLACEHOLDER,
-        canPickMany: false,
-      }
-    );
-    if (!modePick) {
-      return;
-    }
-
-    // Resolve custom command (use setting if configured, otherwise prompt via InputBox)
-    let customCommand: string[] | undefined = undefined;
-    if (modePick.mode === CompileObfuscation.CUSTOM) {
-      const configured = extensionConfig.configCompileObfuscationCommand();
-      if (configured.length > 0) {
-        customCommand = configured;
-      } else {
-        const rawCommand = await vscode.window.showInputBox({
-          prompt: strings.BUNDLE_CREATE_OBFUSCATED_CUSTOM_PROMPT,
-          placeHolder: strings.BUNDLE_CREATE_OBFUSCATED_CUSTOM_PLACEHOLDER,
-        });
-        if (!rawCommand || rawCommand.trim().length === 0) {
-          return;
-        }
-        customCommand = parseCommandTokens(rawCommand);
-      }
-    }
-
-    // Ask the user to confirm since obfuscation removes reconstructible tree structure
-    const confirmation = await vscode.window.showWarningMessage(
-      strings.BUNDLE_CREATE_OBFUSCATED_WARNING,
-      { modal: true },
-      strings.BUNDLE_CREATE_OBFUSCATED_CONFIRM
-    );
-    if (confirmation !== strings.BUNDLE_CREATE_OBFUSCATED_CONFIRM) {
-      return;
-    }
-
-    // Gets the project folder
-    const projectFolder = extensionConfig.projectFolderPath;
-
-    // Gets destination file path
-    const destination = await vscode.window.showSaveDialog({
-      defaultUri: projectFolder,
-    });
-
-    // User cancelled save dialog
-    if (!destination) {
-      logger.logInfo('Obfuscated bundle creation cancelled by the user.');
-      return;
-    }
-
-    // Processes the path to append the proper extension
-    const bundleFilePath = extensionConfig.processExtension(destination);
-
-    // Collect enabled sections in tree order and create obfuscated bundle
-    const loadedSections = extensionScripts.root.filterChildren(
-      (section) => section.isLoaded(),
-      true
-    );
-
-    const runBundleCreation = (token?: vscode.CancellationToken) =>
-      extensionScripts.createBundle(loadedSections, bundleFilePath, {
-        obfuscation: modePick.mode,
-        customCommand,
-        cancellationToken: token,
-      });
-
-    const response =
-      modePick.mode === CompileObfuscation.CUSTOM
-        ? await vscode.window.withProgress(
-            {
-              location: vscode.ProgressLocation.Notification,
-              title: strings.BUNDLE_OBFUSCATION_PROGRESS,
-              cancellable: true,
-            },
-            (_progress, token) => runBundleCreation(token)
-          )
-        : await runBundleCreation();
-
-    if (response === ScriptsController.BUNDLE_CREATED) {
-      logger.logInfo(
-        `Obfuscated bundle file (${modePick.mode}) created successfully at: "${bundleFilePath.fsPath}"`
-      );
-      vscode.window.showInformationMessage(
-        strings.BUNDLE_CREATE_OBFUSCATED_SUCCESS
-      );
-    } else {
-      logger.logError(
-        `Obfuscated bundle file creation reported an unknown code!`
-      );
-    }
   } catch (error) {
     logger.logErrorUnknown(error);
     showBasicErrorMessage();

@@ -52,10 +52,6 @@ export const BUNDLE_CREATE_SELECTED_INVALID = l10n.t(
   `You must select at least one section on the tree view to create the bundle file!`
 );
 
-export const BUNDLE_CREATE_SELECTED_SUCCESS = l10n.t(
-  'The bundle file was created successfully!'
-);
-
 export const EXPORT_FORMAT_PLACEHOLDER = l10n.t('Choose the output format...');
 
 export const EXPORT_FORMAT_BUNDLE = l10n.t(

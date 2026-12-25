@@ -8,7 +8,6 @@
 	"command.createBackupLoadOrder.title": "Crear una copia de seguridad del orden de carga",
 	"command.createBundleFile.title": "Crear un fichero compilado con las secciones habilitadas",
 	"command.createSelectedBundleFile.title": "Crear un fichero compilado con las secciones seleccionadas",
-	"command.createObfuscatedBundleFile.title": "Crear un fichero compilado ofuscado con los scripts habilitados",
 	"command.compileBundleFile.title": "Compilar scripts habilitados",
 	"command.runGame.title": "Ejecutar juego",
 	"command.debugGame.title": "Depurar juego (MKXP-Z)",

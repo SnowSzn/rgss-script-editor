@@ -98,12 +98,6 @@
         "icon": "$(package)"
       },
       {
-        "command": "rgss-script-editor.createObfuscatedBundleFile",
-        "title": "%command.createObfuscatedBundleFile.title%",
-        "category": "RGSS Script Editor",
-        "icon": "$(package)"
-      },
-      {
         "command": "rgss-script-editor.compileBundleFile",
         "title": "%command.compileBundleFile.title%",
         "category": "RGSS Script Editor",
@@ -724,11 +718,6 @@
         },
         {
           "command": "rgss-script-editor.createSelectedBundleFile",
-          "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
-          "group": "4"
-        },
-        {
-          "command": "rgss-script-editor.createObfuscatedBundleFile",
           "when": "view == rgss-script-editor.editorView && rgss-script-editor.extractedScripts",
           "group": "4"
         },
