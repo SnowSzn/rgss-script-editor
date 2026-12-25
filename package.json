@@ -290,6 +290,7 @@
             "type": "boolean",
             "default": true,
             "description": "%configuration.extension.recreateScriptLoader.description%",
+            "deprecationMessage": "%configuration.extension.recreateScriptLoader.deprecationMessage%",
             "order": 14
           },
           "rgssScriptEditor.extension.scriptNameValidation": {

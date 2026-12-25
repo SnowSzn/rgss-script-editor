@@ -26,6 +26,7 @@ import { DebugTransportServer } from './debug_transport';
 
 const MAIN_THREAD_ID = 1;
 const AGENT_REQUEST_TIMEOUT_MS = 10_000;
+const HANDSHAKE_WARNING_TIMEOUT_MS = 10_000;
 const EXCEPTION_FILTER_UNCAUGHT = 'uncaught';
 const EXCEPTION_FILTER_RAISED = 'raised';
 const BINARY_BUNDLE_EXTENSIONS = new Set(['.rxdata', '.rvdata', '.rvdata2']);
@@ -72,6 +73,8 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
   private _transportDisposables: vscode.Disposable[] = [];
   private _hoverProviderDisposable?: vscode.Disposable;
   private _gameSessionId?: string;
+  private _agentConnected = false;
+  private _handshakeTimer?: NodeJS.Timeout;
   private _disposed = false;
   private _terminatedSent = false;
 
@@ -310,10 +313,36 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
     }
 
     this._gameSessionId = sessionId;
+    this._startHandshakeTimer();
     this._sendResponse(request);
   }
 
+  private _startHandshakeTimer(): void {
+    this._clearHandshakeTimer();
+    this._handshakeTimer = setTimeout(() => {
+      this._handshakeTimer = undefined;
+      if (this._disposed || this._agentConnected) {
+        return;
+      }
+      const msg =
+        'Timed out waiting for MKXP-Z debug agent to connect. Make sure you are running MKXP-Z and that the Script Loader is up to date (run "RGSS Script Editor: Create Script Loader").';
+      logger.logWarning(`RGSS Debug Adapter: ${msg}`);
+      this._sendEvent('output', {
+        category: 'stderr',
+        output: `[RGSS Debugger] ${msg}\n`,
+      });
+    }, HANDSHAKE_WARNING_TIMEOUT_MS);
+  }
+
+  private _clearHandshakeTimer(): void {
+    if (this._handshakeTimer) {
+      clearTimeout(this._handshakeTimer);
+      this._handshakeTimer = undefined;
+    }
+  }
+
   private _handleUnsupportedRuntime(): void {
+    this._clearHandshakeTimer();
     const message = strings.DEBUG_MKXP_ONLY;
     this._sendEvent('output', {
       category: 'stderr',
@@ -662,6 +691,8 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
   private _handleAgentMessage(message: AgentInboundMessage): void {
     switch (message.type) {
       case 'hello':
+        this._agentConnected = true;
+        this._clearHandshakeTimer();
         this._sendEvent('output', {
           category: 'console',
           output: `[RGSS Debugger] Connected to MKXP-Z (Ruby ${message.ruby_version})\n`,
@@ -770,6 +801,7 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       return;
     }
     this._disposed = true;
+    this._clearHandshakeTimer();
 
     this._rejectAllPending(new Error('Debug session closed.'));
 

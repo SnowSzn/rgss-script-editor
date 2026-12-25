@@ -41,6 +41,7 @@
 	"configuration.extension.filesEndOfLine.description": "Elige el tipo de fin de línea que la extensión usará para los archivos.",
 	"configuration.extension.insertEncodingComment.description": "Permite que la extensión inserte un comentario mágico (# encoding: utf-8) en cada archivo de script de Ruby.\n\nEn versiones anteriores era obligatorio, ya que Ruby no podía determinar la codificación del archivo.\n\nYa no es necesario desde la versión 1.5.0, pero queda disponible como opción del usuario.\n\nPuedes leer más en el README de la extensión.",
 	"configuration.extension.recreateScriptLoader.description": "Indica si se debe recrear el cargador de scripts al abrir un proyecto.\n\nEste \"loader\" puede cambiar entre versiones, así que se recomienda dejarlo habilitado.\n\nDesactívalo solo si estás usando un script personalizado o quieres actualizarlo manualmente.",
+	"configuration.extension.recreateScriptLoader.deprecationMessage": "Esta opción está obsoleta y ya no tiene efecto. El cargador de scripts ahora se vuelve a crear siempre automáticamente al abrir un proyecto para garantizar la compatibilidad con nuevas versiones y con el depurador.",
 	"configuration.extension.scriptNameValidation.enumDescriptionAuto": "Modo automático activa/desactiva la validación cuando sea necesario",
 	"configuration.extension.scriptNameValidation.enumDescriptionAlways": "Validar siempre los nombres de los scripts (habilitado)",
 	"configuration.extension.scriptNameValidation.enumDescriptionNever": "Nunca validar los nombres de los scripts (deshabilitado)",

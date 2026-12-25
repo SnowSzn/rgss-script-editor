@@ -225,17 +225,20 @@ export async function setProjectFolder(projectFolder: vscode.Uri) {
         'Scripts extraction has already been done previously for this project!'
       );
 
-      // Re-creates the script loader in case it is old
-      if (extensionConfig.configRecreateScriptLoader()) {
-        logger.logInfo('Re-creating script loader...');
-        let loaderResponse = await extensionScripts.createLoader();
-        if (loaderResponse === ScriptsController.LOADER_BUNDLE_CREATED) {
-          logger.logInfo('Script loader bundle file re-created!');
-        } else {
-          logger.logWarning(
-            'Failed to re-create the script loader bundle file!'
-          );
-        }
+      // Always re-create the script loader to keep it up to date with extension updates
+      if (!extensionConfig.configRecreateScriptLoader()) {
+        logger.logWarning(
+          'The setting "rgssScriptEditor.extension.recreateScriptLoader" is deprecated and ignored; the script loader is now always re-created automatically.'
+        );
+      }
+      logger.logInfo('Re-creating script loader...');
+      let loaderResponse = await extensionScripts.createLoader();
+      if (loaderResponse === ScriptsController.LOADER_BUNDLE_CREATED) {
+        logger.logInfo('Script loader bundle file re-created!');
+      } else {
+        logger.logWarning(
+          'Failed to re-create the script loader bundle file!'
+        );
       }
     } else {
       // Keep tree view empty and scripts watcher disabled until extraction is done
