@@ -293,22 +293,28 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
     }
 
     const sessionEnv = transport.getSessionEnv(this._projectRoot);
-    const sessionId = await gameplay.runGame({
-      extraEnv: sessionEnv,
-      extraArgs,
-      onExit: (code, signal) => {
-        logger.logInfo(
-          `Debug game session (${sessionId}) exited (code=${code}, signal=${signal})`
-        );
-        this._gameSessionId = undefined;
-        this._rejectAllPending(new Error('Game process terminated.'));
-        this._emitTerminated();
-        void this._cleanup(false);
-      },
-    });
+    let sessionId: string | undefined;
+    try {
+      sessionId = await gameplay.runGame({
+        extraEnv: sessionEnv,
+        extraArgs,
+        onExit: (code, signal) => {
+          logger.logInfo(
+            `Debug game session (${sessionId}) exited (code=${code}, signal=${signal})`
+          );
+          this._gameSessionId = undefined;
+          this._rejectAllPending(new Error('Game process terminated.'));
+          this._emitTerminated();
+          void this._cleanup(false);
+        },
+      });
+    } catch (error) {
+      await this._cleanupResources();
+      throw error;
+    }
 
     if (sessionId === undefined) {
-      await this._cleanup(false);
+      await this._cleanupResources();
       throw new Error(strings.RUN_GAME_ALREADY_RUNNING);
     }
 
@@ -815,6 +821,13 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       }
     }
 
+    await this._cleanupResources();
+    this._onDidSendMessageEmitter.dispose();
+  }
+
+  private async _cleanupResources(): Promise<void> {
+    this._clearHandshakeTimer();
+
     for (const d of this._transportDisposables) {
       d.dispose();
     }
@@ -830,8 +843,6 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       this._transport = undefined;
       await transport.dispose();
     }
-
-    this._onDidSendMessageEmitter.dispose();
   }
 
   private _emitTerminated(): void {
