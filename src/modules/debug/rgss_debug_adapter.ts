@@ -6,10 +6,7 @@ import * as strings from '../utils/strings';
 import { GameplayController } from '../processes/gameplay_controller';
 import { ScriptsController } from '../processes/scripts_controller';
 import { generateRubyDebugAgent } from './debug_agent_ruby';
-import {
-  RgssEvaluatableExpressionProvider,
-  isUnsafeHoverExpression,
-} from './debug_hover';
+import { RgssEvaluatableExpressionProvider } from './debug_hover';
 import {
   AgentBreakpointSpec,
   AgentInboundMessage,
@@ -597,26 +594,30 @@ export class RgssDebugAdapter implements vscode.DebugAdapter {
       return;
     }
 
-    if (context === 'hover' && isUnsafeHoverExpression(expr)) {
-      this._sendResponse(request, {
-        result:
-          'Not evaluated on hover (may affect game state — evaluate in Debug Console)',
-        variablesReference: 0,
-      });
-      return;
-    }
-
-    const body = await this._sendAgentRequest((req_id) => ({
-      cmd: 'evaluate',
-      req_id,
-      expr,
-    }));
+    const body = await this._sendAgentRequest((req_id) => {
+      const msg: {
+        cmd: 'evaluate';
+        req_id: number;
+        expr: string;
+        context?: string;
+      } = {
+        cmd: 'evaluate',
+        req_id,
+        expr,
+      };
+      if (context) {
+        msg.context = context;
+      }
+      return msg;
+    });
 
     const resultBody: Record<string, any> = {
       result: String(body.result ?? ''),
-      type: String(body.type ?? 'Object'),
       variablesReference: Number(body.ref ?? 0),
     };
+    if (body.type) {
+      resultBody.type = String(body.type);
+    }
     if (typeof body.indexed === 'number') {
       resultBody.indexedVariables = body.indexed;
     }

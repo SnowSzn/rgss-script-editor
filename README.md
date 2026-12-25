@@ -171,6 +171,10 @@ It uses Ruby 3.x bytecode-targeted `TracePoint`s (`target:` / `target_line:`) ov
   - **Inline variable editing (`setVariable`)**: double-click locals, `@ivars`, `@@cvars`, globals, `Array` elements, `Hash` entries, `Struct` fields, or writable RGSS properties to modify values live.
 - **Debug Console & Watch:**
   - Live Ruby expression evaluation and mutation while paused, with expandable return objects and **autocompletion** for locals, `@ivars`, `@@cvars`, globals, constants/classes, and receiver methods (`.`).
+- **Safe Hover Inspection:**
+  - Hovering over code while paused uses a Ruby-aware whitelist to avoid accidentally mutating game state: only variables (`x`, `@ivar`, `@@cvar`, `$global`, `self`), constants, `attr_reader`/`attr_accessor`, `Struct` fields, whitelisted read-only RGSS/Ruby native getters, and **predicate methods ending in `?`** are auto-evaluated.
+  - Regular `def` methods (e.g. `$game_player.refresh`, `$game_player.increase_steps`) and `!` methods are skipped on hover with an informational tooltip and can still be run explicitly in **Watch** or the **Debug Console**.
+  - > **Note:** By Ruby convention, methods ending in `?` (e.g. `$game_player.transfer?`, `@list.empty?`) are treated as immutable query predicates and **are executed** when hovered. Avoid placing side effects inside `?` methods.
 - **Audio Mute on Pause:**
   - Automatically mutes MKXP-Z BGM volume (`Audio.bgm_set_volume(0)`) while paused at a breakpoint and restores the exact volume on resume without losing track position.
 

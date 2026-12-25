@@ -58,6 +58,49 @@ module RGSSDebugAgent
     '$IGNORECASE' => true, '$ARGV' => true, '$binding' => true
   }.freeze
 
+  # Native C / RGSS getters whitelisted as side-effect-free for hover evaluation.
+  # Ruby attr_reader/attr_accessor, Struct fields, and '?' predicate methods are
+  # also whitelisted dynamically via RubyVM::InstructionSequence introspection.
+  SAFE_NATIVE_GETTERS = {
+    'class' => true, 'object_id' => true, 'hash' => true, 'size' => true,
+    'length' => true, 'count' => true, 'bytesize' => true, 'chars' => true,
+    'bytes' => true, 'keys' => true, 'values' => true, 'first' => true,
+    'last' => true, 'min' => true, 'max' => true, 'minmax' => true,
+    'begin' => true, 'end' => true, 'name' => true, 'superclass' => true,
+    'ancestors' => true, 'constants' => true, 'instance_variables' => true,
+    'class_variables' => true, 'to_s' => true, 'to_i' => true, 'to_f' => true,
+    'to_sym' => true, 'to_a' => true, 'to_h' => true, 'inspect' => true,
+    'abs' => true, 'ceil' => true, 'floor' => true, 'round' => true,
+    'truncate' => true, 'numerator' => true, 'denominator' => true,
+    'message' => true, 'backtrace' => true, 'encoding' => true, 'source' => true,
+    'options' => true, 'string' => true, 'captures' => true,
+    'named_captures' => true, 'status' => true, 'priority' => true,
+    'red' => true, 'green' => true, 'blue' => true, 'alpha' => true,
+    'gray' => true, 'x' => true, 'y' => true, 'z' => true, 'ox' => true,
+    'oy' => true, 'width' => true, 'height' => true, 'xsize' => true,
+    'ysize' => true, 'zsize' => true, 'visible' => true, 'opacity' => true,
+    'zoom_x' => true, 'zoom_y' => true, 'angle' => true, 'mirror' => true,
+    'bush_depth' => true, 'bush_opacity' => true, 'blend_type' => true,
+    'color' => true, 'tone' => true, 'rect' => true, 'src_rect' => true,
+    'viewport' => true, 'bitmap' => true, 'wave_amp' => true,
+    'wave_length' => true, 'wave_speed' => true, 'wave_phase' => true,
+    'windowskin' => true, 'contents' => true, 'cursor_rect' => true,
+    'active' => true, 'pause' => true, 'arrows_visible' => true,
+    'openness' => true, 'back_opacity' => true, 'contents_opacity' => true,
+    'padding' => true, 'padding_bottom' => true, 'font' => true, 'bold' => true,
+    'italic' => true, 'outline' => true, 'shadow' => true, 'out_color' => true,
+    'default_name' => true, 'default_size' => true, 'default_bold' => true,
+    'default_italic' => true, 'default_color' => true, 'default_outline' => true,
+    'default_out_color' => true, 'default_shadow' => true, 'frame_rate' => true,
+    'frame_count' => true, 'brightness' => true, 'bgm_volume' => true,
+    'bgs_volume' => true, 'me_volume' => true, 'se_volume' => true,
+    'bgm_pos' => true, 'bgs_pos' => true, 'dir4' => true, 'dir8' => true,
+    'mouse_x' => true, 'mouse_y' => true, 'scroll_v' => true
+  }.freeze
+
+  HOVER_SKIPPED_MSG =
+    'Not evaluated on hover (method call may affect game state — evaluate in Debug Console)'.freeze
+
   #----------------------------------------------------------------------------
   # * Loopback TCP Transport (length-prefixed Marshal 4.8 frames)
   #----------------------------------------------------------------------------
@@ -806,7 +849,7 @@ module RGSSDebugAgent
       nil
 
     when 'evaluate'
-      handle_evaluate(msg['req_id'], msg['expr'].to_s)
+      handle_evaluate(msg['req_id'], msg['expr'].to_s, msg['context'].to_s)
       nil
 
     when 'completions'
@@ -1495,7 +1538,186 @@ module RGSSDebugAgent
     []
   end
 
-  def self.handle_evaluate(req_id, expr)
+  def self.safe_hover_method?(receiver, name, allow_private)
+    sym = name.to_sym
+    return :missing unless receiver.respond_to?(sym, allow_private)
+
+    # Bang methods are never auto-evaluated on hover regardless of arity
+    return :unsafe if name.end_with?('!')
+
+    m = receiver.method(sym)
+    # Methods requiring arguments cannot be called with 0 args on hover
+    return :missing unless m.arity == 0 || m.arity == -1
+
+    # 1. Predicate methods ending in '?' are treated as immutable queries by convention
+    return :safe if name.end_with?('?')
+
+    iseq = defined?(RubyVM::InstructionSequence) ? RubyVM::InstructionSequence.of(m) : :unknown
+
+    # 2. attr_reader / attr_accessor (and aliases): VM_METHOD_TYPE_IVAR has nil iseq + source_location
+    return :safe if iseq.nil? && !m.source_location.nil? && m.arity == 0
+
+    # 3. Struct field readers
+    return :safe if receiver.is_a?(Struct) && receiver.members.include?(sym)
+
+    # 4. Whitelisted native C / RGSS read-only getters
+    return :safe if iseq.nil? && m.source_location.nil? && SAFE_NATIVE_GETTERS[name]
+
+    # Any other Ruby def method or non-whitelisted native method is skipped on hover
+    :unsafe
+  rescue StandardError
+    :missing
+  end
+
+  def self.parse_hover_chain(expr)
+    tokens = []
+    pos = 0
+    len = expr.length
+
+    if (m = /\\A::([A-Z][A-Za-z0-9_]*)/.match(expr))
+      tokens << [:const_root, m[1]]
+      pos = m[0].length
+    elsif (m = /\\Aself(?![A-Za-z0-9_?!])/.match(expr))
+      tokens << [:self]
+      pos = m[0].length
+    elsif (m = /\\A(\\$[A-Za-z_][A-Za-z0-9_]*)/.match(expr))
+      tokens << [:global, m[1]]
+      pos = m[0].length
+    elsif (m = /\\A(@@[A-Za-z_][A-Za-z0-9_]*)/.match(expr))
+      tokens << [:cvar, m[1]]
+      pos = m[0].length
+    elsif (m = /\\A(@[A-Za-z_][A-Za-z0-9_]*)/.match(expr))
+      tokens << [:ivar, m[1]]
+      pos = m[0].length
+    elsif (m = /\\A([A-Z][A-Za-z0-9_]*)(?![?!])/.match(expr))
+      tokens << [:const, m[1]]
+      pos = m[0].length
+    elsif (m = /\\A([A-Za-z_][A-Za-z0-9_]*[?!]?)/.match(expr))
+      tokens << [:ident, m[1]]
+      pos = m[0].length
+    else
+      return nil
+    end
+
+    while pos < len
+      rest = expr[pos..-1]
+      if (m = /\\A::([A-Z][A-Za-z0-9_]*)/.match(rest))
+        tokens << [:const_step, m[1]]
+        pos += m[0].length
+      elsif (m = /\\A(&?\\.)([A-Za-z_][A-Za-z0-9_]*[?!]?)/.match(rest))
+        tokens << [:call, m[2], m[1] == '&.']
+        pos += m[0].length
+      elsif (m = /\\A\\[([^\\[\\]()]+)\\]/.match(rest))
+        tokens << [:index, m[1]]
+        pos += m[0].length
+      else
+        return nil
+      end
+    end
+
+    tokens
+  end
+
+  def self.eval_hover_chain(expr, depth = 0)
+    return [:error, 'Expression too deeply nested'] if depth > 4
+
+    tokens = parse_hover_chain(expr)
+    return [:not_chain, nil] if tokens.nil?
+
+    root = tokens[0]
+    cur = nil
+
+    case root[0]
+    when :self
+      cur = @paused_binding.receiver
+    when :global
+      cur = eval(root[1], TOPLEVEL_BINDING)
+    when :ivar
+      cur = @paused_binding.receiver.instance_variable_get(root[1].to_sym)
+    when :cvar
+      slf = @paused_binding.receiver
+      mod = slf.is_a?(Module) ? slf : slf.class
+      unless mod.class_variable_defined?(root[1].to_sym)
+        return [:error, "uninitialized class variable #{root[1]}"]
+      end
+      cur = mod.class_variable_get(root[1].to_sym)
+    when :const_root
+      cur = Object.const_get(root[1])
+    when :const
+      cur = eval(root[1], @paused_binding)
+    when :ident
+      name = root[1]
+      if !name.end_with?('?', '!') && @paused_binding.local_variable_defined?(name.to_sym)
+        cur = @paused_binding.local_variable_get(name.to_sym)
+      else
+        slf = @paused_binding.receiver
+        status = safe_hover_method?(slf, name, true)
+        return [:unsafe, nil] if status == :unsafe
+        return [:error, "undefined local variable or method '#{name}'"] if status != :safe
+        cur = slf.send(name.to_sym)
+      end
+    end
+
+    tokens[1..-1].each do |step|
+      case step[0]
+      when :const_step
+        return [:error, 'not a class/module'] unless cur.is_a?(Module)
+        cur = cur.const_get(step[1])
+      when :call
+        name = step[1]
+        safe_nav = step[2]
+        if safe_nav && cur.nil?
+          cur = nil
+          next
+        end
+        status = safe_hover_method?(cur, name, false)
+        return [:unsafe, nil] if status == :unsafe
+        if status != :safe
+          return [:error, "undefined method '#{name}' for #{safe_class_name(cur)}"]
+        end
+        cur = cur.public_send(name.to_sym)
+      when :index
+        inner = step[1].strip
+        key = nil
+        if /\\A-?\\d+\\z/.match?(inner)
+          key = inner.to_i
+        elsif (km = /\\A:([A-Za-z_][A-Za-z0-9_]*[?!]?)\\z/.match(inner))
+          key = km[1].to_sym
+        elsif !inner.include?('\\\\') && (km = /\\A'([^']*)'\\z/.match(inner))
+          key = km[1]
+        elsif !inner.include?('\\\\') && (km = /\\A"([^"#]*)"\\z/.match(inner))
+          key = km[1]
+        else
+          k_status, k_val = eval_hover_chain(inner, depth + 1)
+          return [:unsafe, nil] if k_status == :unsafe
+          return [:error, 'cannot evaluate index'] unless k_status == :ok
+          key = k_val
+        end
+
+        if cur.is_a?(Array) || cur.is_a?(String)
+          return [:error, 'invalid index'] unless key.is_a?(Integer)
+          cur = cur[key]
+        elsif cur.is_a?(Hash)
+          cur = cur.default_proc ? (cur.key?(key) ? cur[key] : nil) : cur[key]
+        elsif cur.is_a?(Struct)
+          cur = cur[key]
+        elsif defined?(Table) && cur.is_a?(Table)
+          return [:error, 'invalid index'] unless key.is_a?(Integer)
+          cur = cur[key]
+        elsif cur.respond_to?(:[])
+          return [:unsafe, nil]
+        else
+          return [:error, "undefined method '[]' for #{safe_class_name(cur)}"]
+        end
+      end
+    end
+
+    [:ok, cur]
+  rescue Exception => e
+    [:error, format_eval_error(e)]
+  end
+
+  def self.handle_evaluate(req_id, expr, context = '')
     if @paused_binding.nil?
       @transport.send_msg({
         'type' => 'response',
@@ -1506,7 +1728,44 @@ module RGSSDebugAgent
       return
     end
 
-    result = eval(expr, @paused_binding)
+    if context == 'hover'
+      status, val = eval_hover_chain(expr.strip)
+      case status
+      when :ok
+        result = val
+      when :unsafe
+        @transport.send_msg({
+          'type' => 'response',
+          'req_id' => req_id,
+          'ok' => true,
+          'body' => { 'result' => HOVER_SKIPPED_MSG, 'type' => '', 'ref' => 0 }
+        })
+        return
+      when :error
+        @transport.send_msg({
+          'type' => 'response',
+          'req_id' => req_id,
+          'ok' => false,
+          'error' => val.to_s
+        })
+        return
+      else
+        # User explicitly selected a non-chain expression and hovered it
+        if /[A-Za-z0-9_]!(?![=~A-Za-z0-9_])/.match?(expr)
+          @transport.send_msg({
+            'type' => 'response',
+            'req_id' => req_id,
+            'ok' => true,
+            'body' => { 'result' => HOVER_SKIPPED_MSG, 'type' => '', 'ref' => 0 }
+          })
+          return
+        end
+        result = eval(expr, @paused_binding)
+      end
+    else
+      result = eval(expr, @paused_binding)
+    end
+
     info = describe_value(result)
     body = {
       'result' => info['value'],
