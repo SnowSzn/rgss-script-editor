@@ -1,4 +1,3 @@
-import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import * as context from './context/vscode_context';
@@ -1944,24 +1943,15 @@ async function exportSectionsInteractive(
     }
   }
 
-  // 5. Choose destination path
+  // 5. Choose destination path (always starting in the project root folder)
   const projectFolder = extensionConfig.projectFolderPath;
-  let defaultUri = projectFolder;
-  if (formatPick.format === 'ruby' && projectFolder) {
-    const preloadRel = extensionConfig.configPreloadFolder().trim();
-    let baseDir = projectFolder;
-    if (preloadRel) {
-      const candidate = vscode.Uri.joinPath(projectFolder, preloadRel);
-      if (
-        fs.existsSync(candidate.fsPath) &&
-        fs.statSync(candidate.fsPath).isDirectory()
-      ) {
-        baseDir = candidate;
-      }
-    }
-    const baseName = options?.suggestedRubyName || 'scripts';
-    defaultUri = vscode.Uri.joinPath(baseDir, `${baseName}.rb`);
-  }
+  const defaultUri =
+    formatPick.format === 'ruby' && projectFolder
+      ? vscode.Uri.joinPath(
+          projectFolder,
+          `${options?.suggestedRubyName || 'scripts'}.rb`
+        )
+      : projectFolder;
 
   const destination = await vscode.window.showSaveDialog({
     defaultUri,
